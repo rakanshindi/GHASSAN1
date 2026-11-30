@@ -183,7 +183,6 @@ th{background:#f8fafc;font-weight:800}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -198,7 +197,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestore = getFirestore(app);
-const storage = getStorage(app);
 
 let attachments = [];
 let unsubscribe = null;
@@ -311,7 +309,7 @@ function renderTable() {
       <td>
         <div style="display:flex;gap:6px">
           ${item.imageUrl ? `<button class="btn blue sm" data-act="view" data-url="${url}" data-title="${title}">عرض</button>` : ""}
-          <button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}" data-path="${escapeHTML(item.storagePath || "")}">حذف</button>
+          <button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>
         </div>
       </td>
     </tr>`;
@@ -325,7 +323,7 @@ $("attachmentsBody").addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
   if (el.dataset.act === "view") openImageViewer(el.dataset.url, el.dataset.title);
-  if (el.dataset.act === "del") deleteAttachment(el.dataset.id, el.dataset.path);
+  if (el.dataset.act === "del") deleteAttachment(el.dataset.id);
 });
 
 /* ---------- نافذة الإرفاق ---------- */
@@ -360,7 +358,7 @@ $("galleryBtn").onclick = () => fileGallery.click();
 $("changePhotoBtn").onclick = () => { $("previewBox").style.display = "none"; $("photoActions").style.display = "grid"; };
 
 // ضغط الصورة قبل الرفع
-function compressImage(file, maxWidth = 1400, quality = 0.78) {
+function compressImage(file, maxWidth = 1000, quality = 0.6) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = e => {
@@ -400,6 +398,13 @@ async function onFileChosen() {
 fileCamera.onchange = onFileChosen;
 fileGallery.onchange = onFileChosen;
 
+const blobToDataURL = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result);
+  r.onerror = rej;
+  r.readAsDataURL(blob);
+});
+
 /* ---------- الحفظ ---------- */
 $("saveAttachmentBtn").onclick = async function() {
   const target = $("attTarget").value.trim();
@@ -413,13 +418,11 @@ $("saveAttachmentBtn").onclick = async function() {
 
   const btn = this;
   btn.disabled = true;
-  btn.textContent = "جاري رفع الصورة والحفظ...";
+  btn.textContent = "جاري الحفظ...";
 
   try {
-    const fileName = `invoices/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
-    const storageRef = ref(storage, fileName);
-    await uploadBytes(storageRef, selectedBlob, { contentType: "image/jpeg" });
-    const imageUrl = await getDownloadURL(storageRef);
+    const imageUrl = await blobToDataURL(selectedBlob);
+    if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
 
     await addDoc(collection(firestore, "invoice_attachments"), {
       date: localDate(),
@@ -427,7 +430,6 @@ $("saveAttachmentBtn").onclick = async function() {
       amount,
       note,
       imageUrl,
-      storagePath: fileName,
       createdAt: Date.now(),
       createdBy: auth.currentUser.uid
     });
@@ -463,11 +465,10 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- الحذف ---------- */
-async function deleteAttachment(id, storagePath) {
+async function deleteAttachment(id) {
   if (!confirm("هل تريد حذف هذه الفاتورة وصورتها نهائياً؟")) return;
   try {
     await deleteDoc(doc(firestore, "invoice_attachments", id));
-    if (storagePath) await deleteObject(ref(storage, storagePath)).catch(() => {});
   } catch (e) {
     alert("حدث خطأ أثناء الحذف: " + e.message);
   }
@@ -482,7 +483,7 @@ $("exportBtn").onclick = () => {
     "المشروع / العمارة": a.target,
     "المبلغ": Number(a.amount) || 0,
     "الملاحظة": a.note || "",
-    "رابط الصورة": a.imageUrl || ""
+    "الصورة": a.imageUrl ? "مرفقة" : ""
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
