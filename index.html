@@ -172,6 +172,14 @@ input[type=date]{min-width:0;width:100%}
   .picker-item{padding:8px 6px}
   .img-viewer img{max-height:65vh}
 }
+.row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;gap:8px !important}
+.row2 .field input{height:36px !important;padding:4px 8px !important;font-size:16px !important;text-align:center;line-height:1.2;width:100%;min-width:0;max-width:100%;display:block}
+.row2 input[type=date]{-webkit-appearance:none;appearance:none;background:#fff;min-height:36px}
+.row2 input[type=date]::-webkit-date-and-time-value{text-align:center;min-height:1.2em;margin:0}
+.row2 input[type=number]{-moz-appearance:textfield}
+.split-box{display:none;margin-top:8px;background:var(--cream2);border:1px dashed var(--gold);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;color:var(--ink)}
+.split-box .split-title{color:var(--gold-d);margin-bottom:4px}
+.split-box .split-line{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 </style>
 </head>
 <body>
@@ -273,6 +281,7 @@ input[type=date]{min-width:0;width:100%}
         <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
         <div class="picker-list"></div>
       </div>
+      <div class="split-box" id="addSplit"></div>
     </div>
 
     <div class="row2">
@@ -328,6 +337,7 @@ input[type=date]{min-width:0;width:100%}
         <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
         <div class="picker-list"></div>
       </div>
+      <div class="split-box" id="editSplit"></div>
     </div>
     <div class="row2">
       <div class="field">
@@ -470,6 +480,28 @@ const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;",
 const localDate = () => new Date().toLocaleDateString("en-CA");
 const CODE_RE = /^[A-Za-z0-9_-]+$/;
 const itemTargets = i => (Array.isArray(i.targets) && i.targets.length) ? i.targets : (i.target ? [i.target] : []);
+// تقسيم المبلغ بالتساوي (الباقي يضاف لآخر مشروع حتى يبقى المجموع صحيحاً)
+function splitAmount(amount, n) {
+  n = Math.max(1, n);
+  const cents = Math.round((Number(amount) || 0) * 100);
+  const base = Math.floor(cents / n);
+  const arr = Array(n).fill(base);
+  arr[n - 1] += cents - base * n;
+  return arr.map(c => c / 100);
+}
+function shares(item) {
+  const t = itemTargets(item);
+  if (!t.length) return [{ name: "", amount: Number(item.amount) || 0 }];
+  const a = splitAmount(item.amount, t.length);
+  return t.map((name, i) => ({ name, amount: a[i] }));
+}
+function effAmount(item) {
+  if (isAdmin && filterProj !== "all") {
+    const sx = shares(item).find(x => x.name === filterProj);
+    return sx ? sx.amount : 0;
+  }
+  return Number(item.amount) || 0;
+}
 const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || i.empName || i.empCode);
 
 /* ---------- تسجيل الدخول ---------- */
@@ -822,7 +854,21 @@ function renderPicker(key) {
     list.innerHTML = names.map(n =>
       `<label class="picker-item"><input type="checkbox" data-name="${escapeHTML(n)}" ${set.has(n) ? "checked" : ""}> ${escapeHTML(n)}</label>`).join("");
   }
+  renderSplit(key);
 }
+function renderSplit(key) {
+  const box = $(key + "Split");
+  const names = [...pickers[key]];
+  const amount = Number($(key === "add" ? "attAmount" : "editAmount").value);
+  if (names.length < 2 || !(amount > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const parts = splitAmount(amount, names.length);
+  box.innerHTML = `<div class="split-title">💰 المبلغ يُقسم بالتساوي على ${names.length} مشاريع:</div>` +
+    names.map((n, i) => `<div class="split-line"><span>${escapeHTML(n)}</span><span>${money(parts[i])}</span></div>`).join("");
+  box.style.display = "block";
+}
+$("attAmount").addEventListener("input", () => renderSplit("add"));
+$("editAmount").addEventListener("input", () => renderSplit("edit"));
+
 ["add", "edit"].forEach(key => {
   const root = $(key + "Picker");
   root.addEventListener("change", e => {
@@ -876,7 +922,7 @@ function getFiltered() {
 
 function renderTable() {
   const filtered = getFiltered();
-  const sum = filtered.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const sum = filtered.reduce((s, i) => s + effAmount(i), 0);
   $("totalAmount").textContent = money(sum);
   $("totalCount").textContent = filtered.length;
 
@@ -889,14 +935,21 @@ function renderTable() {
   tbody.innerHTML = filtered.map(item => {
     const url = escapeHTML(item.imageUrl || "");
     const title = escapeHTML(itemTargets(item).join(" + "));
-    const tags = itemTargets(item).map(n => `<span class="tag">${escapeHTML(n)}</span>`).join("");
+    const sh = shares(item);
+    const multi = sh.length > 1;
+    const tags = sh.filter(x => x.name).map(x =>
+      `<span class="tag">${escapeHTML(x.name)}${multi ? " ← " + money(x.amount) : ""}</span>`).join("");
+    const shownAmount = effAmount(item);
+    const amountHTML = (isAdmin && filterProj !== "all" && multi)
+      ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
+      : `<span>${money(item.amount)}</span>`;
     const empName = isAdmin && item.empCode && item.empCode !== "admin"
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>` : "";
     return `
     <tr class="inv">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
       <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
-      <td class="amount-cell" data-label="المبلغ">${money(item.amount)}</td>
+      <td class="amount-cell" data-label="المبلغ">${amountHTML}</td>
       <td data-label="الملاحظة">${escapeHTML(item.note || "-")}</td>
       <td data-label="الصورة">${item.imageUrl
         ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
@@ -941,6 +994,7 @@ function resetAddForm() {
   renderPicker("add");
   $("attDate").value = localDate();
   $("attAmount").value = "";
+  renderSplit("add");
   $("attNote").value = "";
   fileCamera.value = ""; fileGallery.value = "";
   clearPreview();
@@ -1049,6 +1103,7 @@ function openEdit(id) {
   renderPicker("edit");
   $("editDate").value = item.date || localDate();
   $("editAmount").value = item.amount ?? "";
+  renderSplit("edit");
   $("editNote").value = item.note || "";
   $("editModal").classList.add("open");
 }
@@ -1157,14 +1212,23 @@ $("exportBtn").onclick = async function() {
     });
     hr.height = 28;
 
-    // الصفوف
+    // الصفوف (صف لكل مشروع بحصته)
+    const money2 = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
+    const exportRows = [];
+    list.forEach(a => {
+      const sh = shares(a);
+      sh.forEach(sx => {
+        if (filterProj !== "all" && sx.name !== filterProj) return;
+        exportRows.push({ a, name: sx.name, amount: sx.amount, n: sh.length });
+      });
+    });
     let total = 0;
-    list.forEach((a, idx) => {
-      const amount = Number(a.amount) || 0;
-      total += amount;
-      const empName = empLabel(a);
-      const note = a.note || "";
-      const row = ws.addRow([a.date || "", empName, itemTargets(a).join(" + "), amount, note]);
+    exportRows.forEach((r, idx) => {
+      total += r.amount;
+      const a = r.a;
+      let note = a.note || "";
+      if (r.n > 1) note += (note ? " — " : "") + `حصة من فاتورة بمبلغ ${money2(Number(a.amount) || 0)} مقسّمة على ${r.n} مشاريع`;
+      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, note]);
       row.height = Math.max(24, Math.ceil(note.length / 36) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
@@ -1174,6 +1238,7 @@ $("exportBtn").onclick = async function() {
         if (col === 4) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } }; }
       });
     });
+    total = Math.round(total * 100) / 100;
 
     // الإجمالي
     const tr = ws.addRow(["الإجمالي", "", "", total, `عدد الفواتير: ${list.length}`]);
