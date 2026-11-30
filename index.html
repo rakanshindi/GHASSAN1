@@ -53,6 +53,11 @@ th{background:#f8fafc;font-weight:800}
 .img-viewer img{max-width:100%;max-height:75vh;border-radius:10px}
 .login-card{max-width:410px;margin:70px auto;background:#fff;border:1px solid #e6e9ee;border-radius:16px;padding:25px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
 .login-error{color:#b91c1c;background:#fef2f2;padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;display:none}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.tabs button{background:#f1f5f9;color:#334155}
+.tabs button.active{background:#0f172a;color:#fff}
+.emp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f3;font-size:13px}
+.role-badge{background:#eff6ff;color:#1d4ed8;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800}
 @media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}}
 </style>
 </head>
@@ -62,17 +67,31 @@ th{background:#f8fafc;font-weight:800}
 <div id="loginScreen" style="display:none">
   <div class="login-card">
     <h2 style="margin-top:0">🔐 تسجيل الدخول</h2>
-    <p style="color:#667085;font-size:13px">سجل الدخول للوصول إلى أرشيف الفواتير والمرفقات.</p>
+    <div class="tabs">
+      <button id="tabEmp" class="active">👷 موظف</button>
+      <button id="tabAdmin">🛡️ مدير</button>
+    </div>
     <div id="loginError" class="login-error"></div>
-    <div class="field">
-      <label>البريد الإلكتروني</label>
-      <input id="loginEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+
+    <div id="empForm">
+      <div class="field">
+        <label>الرقم التعريفي</label>
+        <input id="empCodeInput" type="text" inputmode="numeric" autocomplete="off" placeholder="أدخل رقمك التعريفي">
+      </div>
+      <button class="btn green" id="empLoginBtn" style="width:100%">دخول</button>
     </div>
-    <div class="field">
-      <label>كلمة المرور</label>
-      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور">
+
+    <div id="adminForm" style="display:none">
+      <div class="field">
+        <label>البريد الإلكتروني</label>
+        <input id="loginEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+      </div>
+      <div class="field">
+        <label>كلمة المرور</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور">
+      </div>
+      <button class="btn green" id="loginButton" style="width:100%">دخول</button>
     </div>
-    <button class="btn green" id="loginButton" style="width:100%">دخول</button>
   </div>
 </div>
 
@@ -86,7 +105,9 @@ th{background:#f8fafc;font-weight:800}
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span id="currentUser" style="color:#667085;font-size:12px"></span>
-      <button class="btn secondary sm" id="exportBtn">تصدير Excel</button>
+      <span class="role-badge" id="roleBadge"></span>
+      <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
+      <button class="btn secondary sm" id="exportBtn" style="display:none">تصدير Excel</button>
       <button class="btn secondary sm" id="logoutBtn">خروج</button>
     </div>
   </div>
@@ -164,6 +185,26 @@ th{background:#f8fafc;font-weight:800}
   </div>
 </div>
 
+<!-- نافذة: إدارة الموظفين -->
+<div class="modal-backdrop" id="empModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>👥 إدارة الموظفين</h2>
+      <button class="close-btn" id="closeEmpModalBtn">✕</button>
+    </div>
+    <div class="field">
+      <label>الرقم التعريفي (أرقام أو حروف إنجليزية)</label>
+      <input id="newEmpCode" placeholder="مثال: 1001" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>اسم الموظف</label>
+      <input id="newEmpName" placeholder="اسم الموظف">
+    </div>
+    <button class="btn green" id="addEmpBtn" style="width:100%">➕ إضافة موظف</button>
+    <div id="empList" style="margin-top:16px"></div>
+  </div>
+</div>
+
 <!-- نافذة: عرض الصورة -->
 <div class="modal-backdrop" id="viewImageModal">
   <div class="modal img-viewer">
@@ -181,8 +222,8 @@ th{background:#f8fafc;font-weight:800}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, query, where } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -202,6 +243,11 @@ let attachments = [];
 let unsubscribe = null;
 let selectedBlob = null;
 let previewUrl = null;
+let isAdmin = false;
+let empCode = null;
+let loggingIn = false;
+let empUnsub = null;
+let employeesMap = {};
 
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
@@ -209,52 +255,169 @@ const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;",
 const localDate = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD بالتوقيت المحلي
 
 /* ---------- تسجيل الدخول ---------- */
-onAuthStateChanged(auth, user => {
-  if (user) {
-    $("loginScreen").style.display = "none";
-    $("app").style.display = "block";
-    $("currentUser").textContent = user.email || "";
-    listenToAttachments();
-  } else {
-    $("loginScreen").style.display = "block";
-    $("app").style.display = "none";
+function showLogin() {
+  $("loginScreen").style.display = "block";
+  $("app").style.display = "none";
+}
+function showError(msg) {
+  const e = $("loginError");
+  e.textContent = msg;
+  e.style.display = "block";
+}
+
+function enterApp(user, code) {
+  isAdmin = !user.isAnonymous;
+  empCode = isAdmin ? null : code;
+  $("loginScreen").style.display = "none";
+  $("app").style.display = "block";
+  $("currentUser").textContent = isAdmin ? (user.email || "") : "رقم الموظف: " + code;
+  $("roleBadge").textContent = isAdmin ? "مدير" : "موظف";
+  $("empManageBtn").style.display = isAdmin ? "" : "none";
+  $("exportBtn").style.display = isAdmin ? "" : "none";
+  if (isAdmin) listenToEmployees();
+  listenToAttachments();
+}
+
+onAuthStateChanged(auth, async user => {
+  if (loggingIn) return;
+  if (!user) {
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+    if (empUnsub) { empUnsub(); empUnsub = null; }
+    attachments = [];
+    showLogin();
+    return;
+  }
+  if (!user.isAnonymous) { enterApp(user); return; }
+  // موظف: نتأكد من وجود جلسته
+  try {
+    const snap = await getDoc(doc(firestore, "sessions", user.uid));
+    if (snap.exists()) enterApp(user, snap.data().code);
+    else { await signOut(auth); showLogin(); }
+  } catch (e) {
+    await signOut(auth);
+    showLogin();
   }
 });
 
-async function doLogin() {
-  const email = $("loginEmail").value.trim();
-  const pass = $("loginPassword").value;
-  const errBox = $("loginError");
-  const btn = $("loginButton");
-  if (!email || !pass) {
-    errBox.textContent = "أدخل البريد الإلكتروني وكلمة المرور.";
-    errBox.style.display = "block";
-    return;
-  }
-  btn.disabled = true;
-  btn.textContent = "جاري الدخول...";
+// التبديل بين موظف / مدير
+$("tabEmp").onclick = () => {
+  $("tabEmp").classList.add("active"); $("tabAdmin").classList.remove("active");
+  $("empForm").style.display = "block"; $("adminForm").style.display = "none";
+  $("loginError").style.display = "none";
+};
+$("tabAdmin").onclick = () => {
+  $("tabAdmin").classList.add("active"); $("tabEmp").classList.remove("active");
+  $("adminForm").style.display = "block"; $("empForm").style.display = "none";
+  $("loginError").style.display = "none";
+};
+
+// دخول الموظف بالرقم
+async function empLogin() {
+  const code = $("empCodeInput").value.trim();
+  const btn = $("empLoginBtn");
+  if (!code) { showError("أدخل رقمك التعريفي."); return; }
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) { showError("الرقم التعريفي غير صحيح."); return; }
+  btn.disabled = true; btn.textContent = "جاري الدخول...";
+  loggingIn = true;
   try {
-    await signInWithEmailAndPassword(auth, email, pass);
-    errBox.style.display = "none";
+    const cred = await signInAnonymously(auth);
+    try {
+      await setDoc(doc(firestore, "sessions", cred.user.uid), { code, createdAt: Date.now() });
+    } catch (e) {
+      await signOut(auth);
+      showError("الرقم التعريفي غير صحيح.");
+      return;
+    }
+    $("loginError").style.display = "none";
+    loggingIn = false;
+    enterApp(cred.user, code);
   } catch (e) {
-    errBox.textContent = "بيانات الدخول غير صحيحة.";
-    errBox.style.display = "block";
+    console.error(e);
+    showError(e.code === "auth/admin-restricted-operation"
+      ? "فعّل Anonymous في Firebase Authentication."
+      : "تعذر الدخول: " + e.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = "دخول";
+    loggingIn = false;
+    btn.disabled = false; btn.textContent = "دخول";
   }
 }
-$("loginButton").onclick = doLogin;
-$("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
-$("loginEmail").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+$("empLoginBtn").onclick = empLogin;
+$("empCodeInput").addEventListener("keydown", e => { if (e.key === "Enter") empLogin(); });
+
+// دخول المدير
+async function adminLogin() {
+  const email = $("loginEmail").value.trim();
+  const pass = $("loginPassword").value;
+  const btn = $("loginButton");
+  if (!email || !pass) { showError("أدخل البريد الإلكتروني وكلمة المرور."); return; }
+  btn.disabled = true; btn.textContent = "جاري الدخول...";
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+    $("loginError").style.display = "none";
+  } catch (e) {
+    showError("بيانات الدخول غير صحيحة.");
+  } finally {
+    btn.disabled = false; btn.textContent = "دخول";
+  }
+}
+$("loginButton").onclick = adminLogin;
+$("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
+$("loginEmail").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
 $("logoutBtn").onclick = () => signOut(auth);
+
+/* ---------- إدارة الموظفين (للمدير) ---------- */
+function listenToEmployees() {
+  if (empUnsub) empUnsub();
+  empUnsub = onSnapshot(collection(firestore, "employees"), snap => {
+    employeesMap = {};
+    snap.docs.forEach(d => { employeesMap[d.id] = d.data().name || ""; });
+    renderEmployees();
+    renderTable();
+  }, err => console.error(err));
+}
+
+function renderEmployees() {
+  const ids = Object.keys(employeesMap).sort();
+  $("empList").innerHTML = ids.length
+    ? ids.map(id => `
+      <div class="emp-row">
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong><br><span style="color:#667085">الرقم: ${escapeHTML(id)}</span></div>
+        <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
+      </div>`).join("")
+    : `<div class="empty">لا يوجد موظفون بعد</div>`;
+}
+
+$("empManageBtn").onclick = () => $("empModal").classList.add("open");
+$("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
+
+$("addEmpBtn").onclick = async () => {
+  if (!isAdmin) return;
+  const code = $("newEmpCode").value.trim();
+  const name = $("newEmpName").value.trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
+  if (!name) { alert("أدخل اسم الموظف"); return; }
+  if (employeesMap[code] !== undefined) { alert("هذا الرقم مستخدم من قبل"); return; }
+  try {
+    await setDoc(doc(firestore, "employees", code), { name, createdAt: Date.now() });
+    $("newEmpCode").value = ""; $("newEmpName").value = "";
+  } catch (e) { alert("حدث خطأ: " + e.message); }
+};
+
+$("empList").addEventListener("click", async e => {
+  const el = e.target.closest("[data-empdel]");
+  if (!el || !isAdmin) return;
+  if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها (فواتيره تبقى محفوظة).")) return;
+  try { await deleteDoc(doc(firestore, "employees", el.dataset.empdel)); }
+  catch (err) { alert("حدث خطأ: " + err.message); }
+});
 
 /* ---------- قراءة البيانات ---------- */
 function listenToAttachments() {
   if (unsubscribe) unsubscribe();
+  const base = collection(firestore, "invoice_attachments");
+  const q = isAdmin ? base : query(base, where("empCode", "==", empCode));
   unsubscribe = onSnapshot(
-    collection(firestore, "invoice_attachments"),
+    q,
     snapshot => {
       attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -300,7 +463,7 @@ function renderTable() {
     return `
     <tr>
       <td>${escapeHTML(item.date)}</td>
-      <td><strong>${title}</strong></td>
+      <td><strong>${title}</strong>${isAdmin && item.empCode && item.empCode !== "admin" ? `<br><small style="color:#667085">👤 ${escapeHTML(employeesMap[item.empCode] || item.empCode)}</small>` : ""}</td>
       <td class="amount-cell">${money(item.amount)}</td>
       <td>${escapeHTML(item.note || "-")}</td>
       <td>${item.imageUrl
@@ -309,7 +472,7 @@ function renderTable() {
       <td>
         <div style="display:flex;gap:6px">
           ${item.imageUrl ? `<button class="btn blue sm" data-act="view" data-url="${url}" data-title="${title}">عرض</button>` : ""}
-          <button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>
+          ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
       </td>
     </tr>`;
@@ -323,7 +486,7 @@ $("attachmentsBody").addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
   if (el.dataset.act === "view") openImageViewer(el.dataset.url, el.dataset.title);
-  if (el.dataset.act === "del") deleteAttachment(el.dataset.id);
+  if (el.dataset.act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
 
 /* ---------- نافذة الإرفاق ---------- */
@@ -431,6 +594,7 @@ $("saveAttachmentBtn").onclick = async function() {
       note,
       imageUrl,
       createdAt: Date.now(),
+      empCode: isAdmin ? "admin" : empCode,
       createdBy: auth.currentUser.uid
     });
 
@@ -457,15 +621,16 @@ $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
 // إغلاق النوافذ بالضغط خارجها أو بزر Esc
-[addModal, $("viewImageModal")].forEach(m => {
+[addModal, $("viewImageModal"), $("empModal")].forEach(m => {
   m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeAddModal(); closeViewModal(); }
+  if (e.key === "Escape") { closeAddModal(); closeViewModal(); $("empModal").classList.remove("open"); }
 });
 
 /* ---------- الحذف ---------- */
 async function deleteAttachment(id) {
+  if (!isAdmin) return;
   if (!confirm("هل تريد حذف هذه الفاتورة وصورتها نهائياً؟")) return;
   try {
     await deleteDoc(doc(firestore, "invoice_attachments", id));
@@ -476,11 +641,13 @@ async function deleteAttachment(id) {
 
 /* ---------- تصدير Excel ---------- */
 $("exportBtn").onclick = () => {
+  if (!isAdmin) return;
   const list = getFiltered();
   if (!list.length) { alert("لا توجد بيانات لتصديرها"); return; }
   const rows = list.map(a => ({
     "التاريخ": a.date,
     "المشروع / العمارة": a.target,
+    "الموظف": a.empCode && a.empCode !== "admin" ? (employeesMap[a.empCode] || a.empCode) : "",
     "المبلغ": Number(a.amount) || 0,
     "الملاحظة": a.note || "",
     "الصورة": a.imageUrl ? "مرفقة" : ""
