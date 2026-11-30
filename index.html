@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
@@ -94,6 +94,84 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .check-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;margin-bottom:14px}
 .check-row input{width:18px;height:18px;accent-color:#b8892b}
 @media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}.hero h1{font-size:26px}}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row2 .field{min-width:0}
+input[type=date]{min-width:0;width:100%}
+.modal-footer{display:flex;gap:10px;margin-top:18px}
+
+/* ======== الجوال (iPhone / Android) ======== */
+@media(max-width:640px){
+  html{-webkit-text-size-adjust:100%}
+  body{overflow-x:hidden}
+  input,select,textarea{font-size:16px !important}
+  button,.btn{min-height:44px}
+  .btn.sm{min-height:38px;padding:8px 12px}
+
+  .hero{padding:calc(14px + env(safe-area-inset-top)) 12px 14px}
+  .hero h1{font-size:24px}
+  .hero p{font-size:12px;margin-top:4px}
+  .hero .line{margin-top:8px}
+
+  .wrap{padding:10px 10px calc(14px + env(safe-area-inset-bottom))}
+  .login-card{margin:16px 12px;padding:18px}
+
+  .top{flex-direction:column;align-items:stretch;padding:10px;gap:10px}
+  .top-right{justify-content:space-between}
+  .top-left{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .top-left .btn{padding:10px 6px;font-size:13px}
+
+  .stats{grid-template-columns:1fr 1fr;gap:8px}
+  .stat{padding:10px 12px}
+  .stat small{font-size:12px}
+  .stat strong{font-size:16px}
+
+  .card{padding:12px}
+  .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .toolbar #openAddModalBtn{grid-column:1/-1;min-height:50px;font-size:16px}
+  .toolbar .search-input{grid-column:1/-1;min-width:0;width:100%}
+  .select-input{min-width:0;width:100%}
+
+  /* الجدول يتحول إلى بطاقات */
+  .table-wrap{overflow:visible}
+  table,thead,tbody,tr,td{display:block;width:100%;min-width:0}
+  table{min-width:0}
+  thead{display:none}
+  tr.inv{border:1px solid var(--line);border-right:5px solid var(--gold);border-radius:12px;margin-bottom:10px;padding:6px 12px;background:#fffdf7}
+  tr.inv td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:7px 0;font-size:14px;text-align:right}
+  tr.inv td::before{content:attr(data-label);font-weight:800;color:var(--gold-d);font-size:12px;flex-shrink:0}
+  tr.inv td.proj{align-items:flex-start}
+  tr.inv td.proj .val{text-align:left;flex:1}
+  tr.inv td.actions{padding-top:10px;margin-top:4px;border-top:1px dashed var(--line)}
+  tr.inv td.actions::before{display:none}
+  tr.inv td.actions .btns{display:flex;gap:8px;flex-wrap:wrap;width:100%}
+  tr.inv td.actions .btns .btn{flex:1;min-width:80px}
+  tr.inv .thumb{width:56px;height:56px}
+  .amount-cell{font-size:16px}
+
+  /* النوافذ */
+  .modal-backdrop{padding:0;align-items:flex-end}
+  .modal{max-width:none;width:100%;max-height:100vh;max-height:100dvh;border-radius:18px 18px 0 0;padding:14px 14px 0}
+  #addModal .modal,#editModal .modal,#empEditModal .modal{height:100vh;height:100dvh;border-radius:0}
+  .modal-header{margin-bottom:10px;padding-bottom:8px}
+  .modal-header h2{font-size:16px}
+  .field{margin-bottom:10px}
+  .field label{font-size:12px;margin-bottom:4px}
+  .field input{height:42px}
+  .field textarea{padding:8px 10px}
+  .modal-footer{position:sticky;bottom:0;margin:10px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fffdf7;border-top:1px solid var(--line);z-index:5}
+  .modal-footer .btn{min-height:48px}
+
+  /* نافذة الإرفاق مضغوطة */
+  .photo-actions{gap:8px}
+  .photo-actions .btn{flex-direction:row;padding:10px 6px;font-size:13px;min-height:46px}
+  .photo-actions .ico{font-size:20px}
+  .preview-box{margin-top:6px}
+  .preview-box img{max-height:110px}
+  .picker{padding:6px}
+  .picker-list{max-height:112px}
+  .picker-item{padding:8px 6px}
+  .img-viewer img{max-height:65vh}
+}
 </style>
 </head>
 <body>
@@ -197,19 +275,20 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       </div>
     </div>
 
-    <div class="field">
-      <label>تاريخ الفاتورة *</label>
-      <input id="attDate" type="date">
-    </div>
-
-    <div class="field">
-      <label>المبلغ (ر.س) *</label>
-      <input id="attAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+    <div class="row2">
+      <div class="field">
+        <label>التاريخ *</label>
+        <input id="attDate" type="date">
+      </div>
+      <div class="field">
+        <label>المبلغ (ر.س) *</label>
+        <input id="attAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+      </div>
     </div>
 
     <div class="field">
       <label>الملاحظة / البيان</label>
-      <textarea id="attNote" rows="2" placeholder="اكتب تفاصيل الفاتورة أو اسم المورد..."></textarea>
+      <textarea id="attNote" rows="2" placeholder="تفاصيل الفاتورة أو اسم المورد..."></textarea>
     </div>
 
     <div class="field">
@@ -228,7 +307,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       </div>
     </div>
 
-    <div style="display:flex;gap:10px;margin-top:18px">
+    <div class="modal-footer">
       <button class="btn green" id="saveAttachmentBtn" style="flex:1">حفظ المرفق</button>
       <button class="btn secondary" id="cancelAddBtn">إلغاء</button>
     </div>
@@ -250,19 +329,21 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
         <div class="picker-list"></div>
       </div>
     </div>
-    <div class="field">
-      <label>التاريخ *</label>
-      <input id="editDate" type="date">
-    </div>
-    <div class="field">
-      <label>المبلغ (ر.س) *</label>
-      <input id="editAmount" type="number" inputmode="decimal" min="0" step="0.01">
+    <div class="row2">
+      <div class="field">
+        <label>التاريخ *</label>
+        <input id="editDate" type="date">
+      </div>
+      <div class="field">
+        <label>المبلغ (ر.س) *</label>
+        <input id="editAmount" type="number" inputmode="decimal" min="0" step="0.01">
+      </div>
     </div>
     <div class="field">
       <label>الملاحظة / البيان</label>
-      <textarea id="editNote" rows="3"></textarea>
+      <textarea id="editNote" rows="2"></textarea>
     </div>
-    <div style="display:flex;gap:10px;margin-top:18px">
+    <div class="modal-footer">
       <button class="btn green" id="saveEditBtn" style="flex:1">حفظ التعديل</button>
       <button class="btn secondary" id="cancelEditBtn">إلغاء</button>
     </div>
@@ -307,7 +388,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
     </div>
     <label class="check-row"><input type="checkbox" id="editEmpAdmin"> صلاحية مدير (يقدر يسوي كل شيء مثل المدير)</label>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">عند تغيير الرقم تُنقل كل فواتير الموظف للرقم الجديد تلقائياً، ويحتاج الموظف أن يدخل بالرقم الجديد.</p>
-    <div style="display:flex;gap:10px">
+    <div class="modal-footer">
       <button class="btn green" id="saveEmpEditBtn" style="flex:1">حفظ</button>
       <button class="btn secondary" id="cancelEmpEditBtn">إلغاء</button>
     </div>
@@ -812,16 +893,16 @@ function renderTable() {
     const empName = isAdmin && item.empCode && item.empCode !== "admin"
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>` : "";
     return `
-    <tr>
-      <td>${escapeHTML(item.date)}</td>
-      <td>${tags}${empName}</td>
-      <td class="amount-cell">${money(item.amount)}</td>
-      <td>${escapeHTML(item.note || "-")}</td>
-      <td>${item.imageUrl
+    <tr class="inv">
+      <td data-label="التاريخ">${escapeHTML(item.date)}</td>
+      <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
+      <td class="amount-cell" data-label="المبلغ">${money(item.amount)}</td>
+      <td data-label="الملاحظة">${escapeHTML(item.note || "-")}</td>
+      <td data-label="الصورة">${item.imageUrl
         ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
         : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
-      <td>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <td class="actions">
+        <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
           ${item.imageUrl ? `<button class="btn blue sm" data-act="view" data-url="${url}" data-title="${title}">عرض</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
