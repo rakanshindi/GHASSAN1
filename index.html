@@ -3,70 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>أرشيف الفواتير والمرفقات</title>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<title>شركة غسان القابضة - أرشيف الفواتير</title>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
+:root{
+  --gold:#b8892b; --gold-d:#8a6414; --gold-l:#e6c872;
+  --cream:#fbf5e6; --cream2:#f3e9cf; --ink:#3a2e17; --muted:#8a7a58; --line:#e5d6ac;
+}
 *{box-sizing:border-box}
-body{margin:0;background:#f4f6f8;color:#17202a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
-.wrap{max-width:1050px;margin:auto;padding:18px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.brand h1{font-size:23px;margin:0}
-.brand p{margin:4px 0 0;color:#667085;font-size:13px}
-button,.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:800;cursor:pointer;background:#0f172a;color:#fff;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;text-decoration:none}
+body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
+
+/* الترويسة */
+.hero{
+  background:linear-gradient(135deg,#7a560f 0%,#c9a227 50%,#7a560f 100%);
+  color:#fffaf0;text-align:center;padding:26px 16px 22px;
+  border-bottom:4px solid var(--gold-l);box-shadow:0 4px 18px rgba(122,86,15,.25)
+}
+.hero h1{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px;text-shadow:0 2px 6px rgba(0,0,0,.3)}
+.hero p{margin:6px 0 0;font-size:14px;color:#fdf0c9;font-weight:700}
+.hero .line{width:90px;height:3px;background:var(--gold-l);margin:10px auto 0;border-radius:3px}
+
+.wrap{max-width:1100px;margin:auto;padding:18px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;
+  background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.top-right,.top-left{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+button,.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:800;cursor:pointer;
+  background:linear-gradient(180deg,#c9a227,#a77c1c);color:#2b2110;font-size:14px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;text-decoration:none}
 button:disabled{opacity:.6;cursor:not-allowed}
-.btn.secondary{background:#fff;color:#111827;border:1px solid #d7dce2}
-.btn.green{background:#16a34a}
-.btn.red{background:#dc2626}
-.btn.blue{background:#2563eb}
+.btn.secondary{background:#fff;color:var(--ink);border:1px solid var(--gold)}
+.btn.green{background:linear-gradient(180deg,#d4af37,#a77c1c);color:#2b2110}
+.btn.red{background:#b42318;color:#fff}
+.btn.blue{background:#5a4520;color:#fff7e0}
 .btn.sm{padding:7px 11px;font-size:12px;border-radius:8px}
-.card{background:#fff;border:1px solid #e6e9ee;border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 4px 16px rgba(0,0,0,.04)}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 4px 16px rgba(138,100,20,.08)}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:15px}
-.stat{padding:16px;border-radius:14px;background:#fff;border:1px solid #e6e9ee}
-.stat small{color:#667085;font-weight:700}
-.stat strong{display:block;font-size:22px;margin-top:6px;color:#0f172a}
-.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:15px}
-.search-input{flex:1;min-width:240px;height:44px;border:1px solid #d7dce2;border-radius:10px;padding:0 14px;font-size:14px;background:#fff;font-family:inherit}
+.stat{padding:16px;border-radius:14px;background:linear-gradient(180deg,#fff,var(--cream2));border:1px solid var(--line);border-right:5px solid var(--gold)}
+.stat small{color:var(--muted);font-weight:700}
+.stat strong{display:block;font-size:22px;margin-top:6px;color:var(--gold-d)}
+
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:15px}
+.search-input,.select-input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:14px;background:#fffdf7;font-family:inherit;color:var(--ink)}
+.search-input{flex:1;min-width:220px}
+.select-input{min-width:170px}
+
 .table-wrap{overflow:auto}
-table{width:100%;border-collapse:collapse;min-width:680px}
-th,td{padding:12px 10px;border-bottom:1px solid #edf0f3;text-align:right;font-size:13px;vertical-align:middle}
-th{background:#f8fafc;font-weight:800}
-.thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #d7dce2;cursor:pointer;transition:transform .15s}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th,td{padding:12px 10px;border-bottom:1px solid #f0e6c8;text-align:right;font-size:13px;vertical-align:middle}
+th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
+.thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer;transition:transform .15s}
 .thumb:hover{transform:scale(1.08)}
-.amount-cell{color:#b91c1c;font-weight:800}
-.empty{padding:35px 15px;text-align:center;color:#667085}
-.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:1000;backdrop-filter:blur(2px)}
+.amount-cell{color:#9a3412;font-weight:800}
+.empty{padding:35px 15px;text-align:center;color:var(--muted)}
+
+.modal-backdrop{position:fixed;inset:0;background:rgba(40,30,10,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:1000;backdrop-filter:blur(2px)}
 .modal-backdrop.open{display:flex}
-.modal{background:#fff;border-radius:18px;width:100%;max-width:480px;max-height:92vh;overflow-y:auto;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,.2)}
-.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f3}
-.modal-header h2{margin:0;font-size:18px}
-.close-btn{background:#f1f5f9;color:#334155;border-radius:50%;width:34px;height:34px;padding:0;font-size:18px}
+.modal{background:#fffdf7;border-radius:18px;width:100%;max-width:480px;max-height:92vh;overflow-y:auto;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,.25);border-top:5px solid var(--gold)}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.modal-header h2{margin:0;font-size:18px;color:var(--gold-d)}
+.close-btn{background:var(--cream2);color:var(--ink);border-radius:50%;width:34px;height:34px;padding:0;font-size:18px}
 .field{margin-bottom:14px}
 .field label{display:block;font-weight:800;font-size:13px;margin-bottom:6px}
-.field input,.field textarea{width:100%;border:1px solid #d7dce2;border-radius:10px;padding:11px 12px;font-size:14px;font-family:inherit;background:#fff}
+.field input,.field textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:14px;font-family:inherit;background:#fff;color:var(--ink)}
 .field input{height:44px}
 .photo-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .photo-actions .btn{padding:16px 10px;flex-direction:column;font-size:13px}
 .photo-actions .ico{font-size:26px}
 .preview-box{margin-top:10px;display:none;text-align:center}
-.preview-box img{max-width:100%;max-height:220px;border-radius:10px;border:1px solid #d7dce2}
+.preview-box img{max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--line)}
 .img-viewer{max-width:850px;text-align:center}
 .img-viewer img{max-width:100%;max-height:75vh;border-radius:10px}
-.login-card{max-width:410px;margin:70px auto;background:#fff;border:1px solid #e6e9ee;border-radius:16px;padding:25px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
-.login-error{color:#b91c1c;background:#fef2f2;padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;display:none}
+
+.login-card{max-width:410px;margin:40px auto;background:#fff;border:1px solid var(--line);border-top:5px solid var(--gold);border-radius:16px;padding:25px;box-shadow:0 4px 16px rgba(138,100,20,.12)}
+.login-error{color:#b42318;background:#fef2f2;padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;display:none}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
-.tabs button{background:#f1f5f9;color:#334155}
-.tabs button.active{background:#0f172a;color:#fff}
-.emp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f3;font-size:13px}
-.role-badge{background:#eff6ff;color:#1d4ed8;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800}
-@media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}}
+.tabs button{background:var(--cream2);color:var(--ink)}
+.tabs button.active{background:linear-gradient(180deg,#c9a227,#a77c1c);color:#2b2110}
+.emp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f0e6c8;font-size:13px}
+.role-badge{background:var(--cream2);color:var(--gold-d);padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800;border:1px solid var(--gold-l)}
+@media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}.hero h1{font-size:26px}}
 </style>
 </head>
 <body>
 
+<div class="hero">
+  <h1>شركة غسان القابضة</h1>
+  <p>أرشيف الفواتير والمرفقات</p>
+  <div class="line"></div>
+</div>
+
 <!-- تسجيل الدخول -->
 <div id="loginScreen" style="display:none">
   <div class="login-card">
-    <h2 style="margin-top:0">🔐 تسجيل الدخول</h2>
+    <h2 style="margin-top:0;color:var(--gold-d)">🔐 تسجيل الدخول</h2>
     <div class="tabs">
       <button id="tabEmp" class="active">👷 موظف</button>
       <button id="tabAdmin">🛡️ مدير</button>
@@ -99,27 +130,26 @@ th{background:#f8fafc;font-weight:800}
 <div id="app" style="display:none">
 <div class="wrap">
   <div class="top">
-    <div class="brand">
-      <h1>📸 أرشيف الفواتير والمرفقات</h1>
-      <p>تصوير وحفظ فواتير المشاريع والعمائر سحابياً</p>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span id="currentUser" style="color:#667085;font-size:12px"></span>
+    <div class="top-right">
       <span class="role-badge" id="roleBadge"></span>
+      <span id="currentUser" style="color:var(--muted);font-size:12px"></span>
+    </div>
+    <div class="top-left">
       <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
-      <button class="btn secondary sm" id="exportBtn" style="display:none">تصدير Excel</button>
+      <button class="btn secondary sm" id="exportBtn" style="display:none">📊 تصدير Excel</button>
       <button class="btn secondary sm" id="logoutBtn">خروج</button>
     </div>
   </div>
 
   <div class="stats">
-    <div class="stat"><small>إجمالي مبالغ الفواتير المرفقة</small><strong id="totalAmount">0 ر.س</strong></div>
-    <div class="stat"><small>عدد الفواتير المحفوظة</small><strong id="totalCount">0</strong></div>
+    <div class="stat"><small>إجمالي مبالغ الفواتير</small><strong id="totalAmount">0 ر.س</strong></div>
+    <div class="stat"><small>عدد الفواتير</small><strong id="totalCount">0</strong></div>
   </div>
 
   <div class="card">
     <div class="toolbar">
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
+      <select id="empFilter" class="select-input" style="display:none"></select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
     <div class="table-wrap">
@@ -150,6 +180,11 @@ th{background:#f8fafc;font-weight:800}
       <label>اسم / رقم المشروع أو رقم العمارة *</label>
       <input id="attTarget" list="targetsHistory" placeholder="مثال: مشروع 11، عمارة جشم 23...">
       <datalist id="targetsHistory"></datalist>
+    </div>
+
+    <div class="field">
+      <label>تاريخ الفاتورة *</label>
+      <input id="attDate" type="date">
     </div>
 
     <div class="field">
@@ -185,6 +220,36 @@ th{background:#f8fafc;font-weight:800}
   </div>
 </div>
 
+<!-- نافذة: تعديل فاتورة (مدير) -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>✏️ تعديل الفاتورة</h2>
+      <button class="close-btn" id="closeEditModalBtn">✕</button>
+    </div>
+    <div class="field">
+      <label>اسم / رقم المشروع أو العمارة *</label>
+      <input id="editTarget" list="targetsHistory">
+    </div>
+    <div class="field">
+      <label>التاريخ *</label>
+      <input id="editDate" type="date">
+    </div>
+    <div class="field">
+      <label>المبلغ (ر.س) *</label>
+      <input id="editAmount" type="number" inputmode="decimal" min="0" step="0.01">
+    </div>
+    <div class="field">
+      <label>الملاحظة / البيان</label>
+      <textarea id="editNote" rows="3"></textarea>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:18px">
+      <button class="btn green" id="saveEditBtn" style="flex:1">حفظ التعديل</button>
+      <button class="btn secondary" id="cancelEditBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <!-- نافذة: إدارة الموظفين -->
 <div class="modal-backdrop" id="empModal">
   <div class="modal">
@@ -194,7 +259,7 @@ th{background:#f8fafc;font-weight:800}
     </div>
     <div class="field">
       <label>الرقم التعريفي (أرقام أو حروف إنجليزية)</label>
-      <input id="newEmpCode" placeholder="مثال: 1001" autocomplete="off">
+      <input id="newEmpCode" placeholder="مثال: 48213" autocomplete="off">
     </div>
     <div class="field">
       <label>اسم الموظف</label>
@@ -202,6 +267,29 @@ th{background:#f8fafc;font-weight:800}
     </div>
     <button class="btn green" id="addEmpBtn" style="width:100%">➕ إضافة موظف</button>
     <div id="empList" style="margin-top:16px"></div>
+  </div>
+</div>
+
+<!-- نافذة: تعديل موظف -->
+<div class="modal-backdrop" id="empEditModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>✏️ تعديل الموظف</h2>
+      <button class="close-btn" id="closeEmpEditBtn">✕</button>
+    </div>
+    <div class="field">
+      <label>الرقم التعريفي</label>
+      <input id="editEmpCode" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>اسم الموظف</label>
+      <input id="editEmpName">
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">عند تغيير الرقم تُنقل كل فواتير الموظف للرقم الجديد تلقائياً، ويحتاج الموظف أن يدخل بالرقم الجديد.</p>
+    <div style="display:flex;gap:10px">
+      <button class="btn green" id="saveEmpEditBtn" style="flex:1">حفظ</button>
+      <button class="btn secondary" id="cancelEmpEditBtn">إلغاء</button>
+    </div>
   </div>
 </div>
 
@@ -223,7 +311,7 @@ th{background:#f8fafc;font-weight:800}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, query, where } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, updateDoc, writeBatch, query, where } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -241,39 +329,38 @@ const firestore = getFirestore(app);
 
 let attachments = [];
 let unsubscribe = null;
+let empUnsub = null;
 let selectedBlob = null;
 let previewUrl = null;
 let isAdmin = false;
 let empCode = null;
 let loggingIn = false;
-let empUnsub = null;
 let employeesMap = {};
+let filterEmp = "all";
+let editingId = null;
+let editingEmpOld = null;
 
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
 const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" }[m]));
-const localDate = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD بالتوقيت المحلي
+const localDate = () => new Date().toLocaleDateString("en-CA");
+const CODE_RE = /^[A-Za-z0-9_-]+$/;
 
 /* ---------- تسجيل الدخول ---------- */
-function showLogin() {
-  $("loginScreen").style.display = "block";
-  $("app").style.display = "none";
-}
-function showError(msg) {
-  const e = $("loginError");
-  e.textContent = msg;
-  e.style.display = "block";
-}
+function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; }
+function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
 function enterApp(user, code) {
   isAdmin = !user.isAnonymous;
   empCode = isAdmin ? null : code;
+  filterEmp = "all";
   $("loginScreen").style.display = "none";
   $("app").style.display = "block";
   $("currentUser").textContent = isAdmin ? (user.email || "") : "رقم الموظف: " + code;
   $("roleBadge").textContent = isAdmin ? "مدير" : "موظف";
   $("empManageBtn").style.display = isAdmin ? "" : "none";
   $("exportBtn").style.display = isAdmin ? "" : "none";
+  $("empFilter").style.display = isAdmin ? "" : "none";
   if (isAdmin) listenToEmployees();
   listenToAttachments();
 }
@@ -288,18 +375,13 @@ onAuthStateChanged(auth, async user => {
     return;
   }
   if (!user.isAnonymous) { enterApp(user); return; }
-  // موظف: نتأكد من وجود جلسته
   try {
     const snap = await getDoc(doc(firestore, "sessions", user.uid));
     if (snap.exists()) enterApp(user, snap.data().code);
     else { await signOut(auth); showLogin(); }
-  } catch (e) {
-    await signOut(auth);
-    showLogin();
-  }
+  } catch (e) { await signOut(auth); showLogin(); }
 });
 
-// التبديل بين موظف / مدير
 $("tabEmp").onclick = () => {
   $("tabEmp").classList.add("active"); $("tabAdmin").classList.remove("active");
   $("empForm").style.display = "block"; $("adminForm").style.display = "none";
@@ -311,12 +393,11 @@ $("tabAdmin").onclick = () => {
   $("loginError").style.display = "none";
 };
 
-// دخول الموظف بالرقم
 async function empLogin() {
   const code = $("empCodeInput").value.trim();
   const btn = $("empLoginBtn");
   if (!code) { showError("أدخل رقمك التعريفي."); return; }
-  if (!/^[A-Za-z0-9_-]+$/.test(code)) { showError("الرقم التعريفي غير صحيح."); return; }
+  if (!CODE_RE.test(code)) { showError("الرقم التعريفي غير صحيح."); return; }
   btn.disabled = true; btn.textContent = "جاري الدخول...";
   loggingIn = true;
   try {
@@ -344,7 +425,6 @@ async function empLogin() {
 $("empLoginBtn").onclick = empLogin;
 $("empCodeInput").addEventListener("keydown", e => { if (e.key === "Enter") empLogin(); });
 
-// دخول المدير
 async function adminLogin() {
   const email = $("loginEmail").value.trim();
   const pass = $("loginPassword").value;
@@ -354,24 +434,22 @@ async function adminLogin() {
   try {
     await signInWithEmailAndPassword(auth, email, pass);
     $("loginError").style.display = "none";
-  } catch (e) {
-    showError("بيانات الدخول غير صحيحة.");
-  } finally {
-    btn.disabled = false; btn.textContent = "دخول";
-  }
+  } catch (e) { showError("بيانات الدخول غير صحيحة."); }
+  finally { btn.disabled = false; btn.textContent = "دخول"; }
 }
 $("loginButton").onclick = adminLogin;
 $("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
 $("loginEmail").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
 $("logoutBtn").onclick = () => signOut(auth);
 
-/* ---------- إدارة الموظفين (للمدير) ---------- */
+/* ---------- الموظفون (مدير) ---------- */
 function listenToEmployees() {
   if (empUnsub) empUnsub();
   empUnsub = onSnapshot(collection(firestore, "employees"), snap => {
     employeesMap = {};
     snap.docs.forEach(d => { employeesMap[d.id] = d.data().name || ""; });
     renderEmployees();
+    updateEmpFilter();
     renderTable();
   }, err => console.error(err));
 }
@@ -381,11 +459,25 @@ function renderEmployees() {
   $("empList").innerHTML = ids.length
     ? ids.map(id => `
       <div class="emp-row">
-        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong><br><span style="color:#667085">الرقم: ${escapeHTML(id)}</span></div>
-        <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong><br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}</span></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn blue sm" data-empedit="${escapeHTML(id)}">تعديل</button>
+          <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
+        </div>
       </div>`).join("")
     : `<div class="empty">لا يوجد موظفون بعد</div>`;
 }
+
+function updateEmpFilter() {
+  const ids = Object.keys(employeesMap).sort();
+  if (filterEmp !== "all" && filterEmp !== "__admin" && !(filterEmp in employeesMap)) filterEmp = "all";
+  $("empFilter").innerHTML =
+    `<option value="all">👥 كل الموظفين</option>` +
+    ids.map(id => `<option value="${escapeHTML(id)}">${escapeHTML(employeesMap[id] || id)} (${escapeHTML(id)})</option>`).join("") +
+    `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
+  $("empFilter").value = filterEmp;
+}
+$("empFilter").onchange = function() { filterEmp = this.value; renderTable(); };
 
 $("empManageBtn").onclick = () => $("empModal").classList.add("open");
 $("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
@@ -394,9 +486,9 @@ $("addEmpBtn").onclick = async () => {
   if (!isAdmin) return;
   const code = $("newEmpCode").value.trim();
   const name = $("newEmpName").value.trim();
-  if (!/^[A-Za-z0-9_-]+$/.test(code)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
+  if (!CODE_RE.test(code)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
   if (!name) { alert("أدخل اسم الموظف"); return; }
-  if (employeesMap[code] !== undefined) { alert("هذا الرقم مستخدم من قبل"); return; }
+  if (code in employeesMap) { alert("هذا الرقم مستخدم من قبل"); return; }
   try {
     await setDoc(doc(firestore, "employees", code), { name, createdAt: Date.now() });
     $("newEmpCode").value = ""; $("newEmpName").value = "";
@@ -404,31 +496,75 @@ $("addEmpBtn").onclick = async () => {
 };
 
 $("empList").addEventListener("click", async e => {
-  const el = e.target.closest("[data-empdel]");
-  if (!el || !isAdmin) return;
-  if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها (فواتيره تبقى محفوظة).")) return;
-  try { await deleteDoc(doc(firestore, "employees", el.dataset.empdel)); }
-  catch (err) { alert("حدث خطأ: " + err.message); }
+  if (!isAdmin) return;
+  const del = e.target.closest("[data-empdel]");
+  const edit = e.target.closest("[data-empedit]");
+  if (edit) {
+    editingEmpOld = edit.dataset.empedit;
+    $("editEmpCode").value = editingEmpOld;
+    $("editEmpName").value = employeesMap[editingEmpOld] || "";
+    $("empEditModal").classList.add("open");
+    return;
+  }
+  if (del) {
+    if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها (فواتيره تبقى محفوظة).")) return;
+    try { await deleteDoc(doc(firestore, "employees", del.dataset.empdel)); }
+    catch (err) { alert("حدث خطأ: " + err.message); }
+  }
 });
 
-/* ---------- قراءة البيانات ---------- */
+const closeEmpEdit = () => $("empEditModal").classList.remove("open");
+$("closeEmpEditBtn").onclick = closeEmpEdit;
+$("cancelEmpEditBtn").onclick = closeEmpEdit;
+
+$("saveEmpEditBtn").onclick = async function() {
+  if (!isAdmin || !editingEmpOld) return;
+  const oldCode = editingEmpOld;
+  const newCode = $("editEmpCode").value.trim();
+  const name = $("editEmpName").value.trim();
+  if (!CODE_RE.test(newCode)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
+  if (!name) { alert("أدخل اسم الموظف"); return; }
+  if (newCode !== oldCode && newCode in employeesMap) { alert("هذا الرقم مستخدم من موظف آخر"); return; }
+
+  const btn = this;
+  btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  try {
+    if (newCode === oldCode) {
+      await updateDoc(doc(firestore, "employees", oldCode), { name });
+    } else {
+      await setDoc(doc(firestore, "employees", newCode), { name, createdAt: Date.now() });
+      const mine = attachments.filter(a => a.empCode === oldCode);
+      for (let i = 0; i < mine.length; i += 400) {
+        const batch = writeBatch(firestore);
+        mine.slice(i, i + 400).forEach(a => batch.update(doc(firestore, "invoice_attachments", a.id), { empCode: newCode }));
+        await batch.commit();
+      }
+      await deleteDoc(doc(firestore, "employees", oldCode));
+      if (filterEmp === oldCode) filterEmp = newCode;
+    }
+    closeEmpEdit();
+  } catch (e) {
+    console.error(e);
+    alert("حدث خطأ أثناء الحفظ: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "حفظ";
+  }
+};
+
+/* ---------- قراءة الفواتير ---------- */
 function listenToAttachments() {
   if (unsubscribe) unsubscribe();
   const base = collection(firestore, "invoice_attachments");
   const q = isAdmin ? base : query(base, where("empCode", "==", empCode));
-  unsubscribe = onSnapshot(
-    q,
-    snapshot => {
-      attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      updateDatalist();
-      renderTable();
-    },
-    err => {
-      $("attachmentsBody").innerHTML =
-        `<tr><td colspan="6"><div class="empty">تعذر تحميل البيانات: ${escapeHTML(err.message)}</div></td></tr>`;
-    }
-  );
+  unsubscribe = onSnapshot(q, snapshot => {
+    attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    updateDatalist();
+    renderTable();
+  }, err => {
+    $("attachmentsBody").innerHTML =
+      `<tr><td colspan="6"><div class="empty">تعذر تحميل البيانات: ${escapeHTML(err.message)}</div></td></tr>`;
+  });
 }
 
 function updateDatalist() {
@@ -437,8 +573,15 @@ function updateDatalist() {
 }
 
 function getFiltered() {
+  let list = attachments;
+  if (isAdmin && filterEmp !== "all") {
+    list = list.filter(i => filterEmp === "__admin"
+      ? (!i.empCode || i.empCode === "admin")
+      : i.empCode === filterEmp);
+  }
   const q = $("searchInput").value.trim().toLowerCase();
-  return attachments.filter(item =>
+  if (!q) return list;
+  return list.filter(item =>
     String(item.target || "").toLowerCase().includes(q) ||
     String(item.note || "").toLowerCase().includes(q) ||
     String(item.date || "").includes(q)
@@ -460,18 +603,21 @@ function renderTable() {
   tbody.innerHTML = filtered.map(item => {
     const url = escapeHTML(item.imageUrl || "");
     const title = escapeHTML(item.target || "");
+    const empName = isAdmin && item.empCode && item.empCode !== "admin"
+      ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(employeesMap[item.empCode] || item.empCode)}</small>` : "";
     return `
     <tr>
       <td>${escapeHTML(item.date)}</td>
-      <td><strong>${title}</strong>${isAdmin && item.empCode && item.empCode !== "admin" ? `<br><small style="color:#667085">👤 ${escapeHTML(employeesMap[item.empCode] || item.empCode)}</small>` : ""}</td>
+      <td><strong>${title}</strong>${empName}</td>
       <td class="amount-cell">${money(item.amount)}</td>
       <td>${escapeHTML(item.note || "-")}</td>
       <td>${item.imageUrl
         ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
-        : `<span style="color:#94a3b8">بدون صورة</span>`}</td>
+        : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
       <td>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${item.imageUrl ? `<button class="btn blue sm" data-act="view" data-url="${url}" data-title="${title}">عرض</button>` : ""}
+          ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
       </td>
@@ -481,12 +627,13 @@ function renderTable() {
 
 $("searchInput").oninput = renderTable;
 
-// أزرار العرض والحذف (event delegation)
 $("attachmentsBody").addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
-  if (el.dataset.act === "view") openImageViewer(el.dataset.url, el.dataset.title);
-  if (el.dataset.act === "del" && isAdmin) deleteAttachment(el.dataset.id);
+  const act = el.dataset.act;
+  if (act === "view") openImageViewer(el.dataset.url, el.dataset.title);
+  if (act === "edit" && isAdmin) openEdit(el.dataset.id);
+  if (act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
 
 /* ---------- نافذة الإرفاق ---------- */
@@ -501,16 +648,14 @@ function clearPreview() {
   $("previewBox").style.display = "none";
   $("photoActions").style.display = "grid";
 }
-
 function resetAddForm() {
   $("attTarget").value = "";
+  $("attDate").value = localDate();
   $("attAmount").value = "";
   $("attNote").value = "";
-  fileCamera.value = "";
-  fileGallery.value = "";
+  fileCamera.value = ""; fileGallery.value = "";
   clearPreview();
 }
-
 $("openAddModalBtn").onclick = () => { resetAddForm(); addModal.classList.add("open"); };
 const closeAddModal = () => addModal.classList.remove("open");
 $("closeAddModalBtn").onclick = closeAddModal;
@@ -520,7 +665,6 @@ $("cameraBtn").onclick = () => fileCamera.click();
 $("galleryBtn").onclick = () => fileGallery.click();
 $("changePhotoBtn").onclick = () => { $("previewBox").style.display = "none"; $("photoActions").style.display = "grid"; };
 
-// ضغط الصورة قبل الرفع
 function compressImage(file, maxWidth = 1000, quality = 0.6) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -553,9 +697,7 @@ async function onFileChosen() {
     $("previewImg").src = previewUrl;
     $("photoActions").style.display = "none";
     $("previewBox").style.display = "block";
-  } catch (e) {
-    alert("تعذر قراءة الصورة، حاول مرة أخرى.");
-  }
+  } catch (e) { alert("تعذر قراءة الصورة، حاول مرة أخرى."); }
   this.value = "";
 }
 fileCamera.onchange = onFileChosen;
@@ -571,41 +713,70 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 /* ---------- الحفظ ---------- */
 $("saveAttachmentBtn").onclick = async function() {
   const target = $("attTarget").value.trim();
+  const date = $("attDate").value;
   const amount = Number($("attAmount").value);
   const note = $("attNote").value.trim();
 
   if (!target) { alert("أدخل اسم أو رقم المشروع / العمارة"); return; }
+  if (!date) { alert("اختر تاريخ الفاتورة"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   if (!selectedBlob) { alert("يرجى إرفاق صورة الفاتورة"); return; }
   if (!auth.currentUser) { alert("يرجى تسجيل الدخول أولاً"); return; }
 
   const btn = this;
-  btn.disabled = true;
-  btn.textContent = "جاري الحفظ...";
-
+  btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
     const imageUrl = await blobToDataURL(selectedBlob);
     if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
-
     await addDoc(collection(firestore, "invoice_attachments"), {
-      date: localDate(),
-      target,
-      amount,
-      note,
-      imageUrl,
+      date, target, amount, note, imageUrl,
       createdAt: Date.now(),
       empCode: isAdmin ? "admin" : empCode,
       createdBy: auth.currentUser.uid
     });
-
     closeAddModal();
     resetAddForm();
   } catch (e) {
     console.error(e);
     alert("حدث خطأ أثناء الحفظ: " + e.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = "حفظ المرفق";
+    btn.disabled = false; btn.textContent = "حفظ المرفق";
+  }
+};
+
+/* ---------- تعديل فاتورة (مدير) ---------- */
+function openEdit(id) {
+  const item = attachments.find(a => a.id === id);
+  if (!item) return;
+  editingId = id;
+  $("editTarget").value = item.target || "";
+  $("editDate").value = item.date || localDate();
+  $("editAmount").value = item.amount ?? "";
+  $("editNote").value = item.note || "";
+  $("editModal").classList.add("open");
+}
+const closeEditModal = () => $("editModal").classList.remove("open");
+$("closeEditModalBtn").onclick = closeEditModal;
+$("cancelEditBtn").onclick = closeEditModal;
+
+$("saveEditBtn").onclick = async function() {
+  if (!isAdmin || !editingId) return;
+  const target = $("editTarget").value.trim();
+  const date = $("editDate").value;
+  const amount = Number($("editAmount").value);
+  const note = $("editNote").value.trim();
+  if (!target) { alert("أدخل اسم أو رقم المشروع / العمارة"); return; }
+  if (!date) { alert("اختر التاريخ"); return; }
+  if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
+  const btn = this;
+  btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  try {
+    await updateDoc(doc(firestore, "invoice_attachments", editingId), { target, date, amount, note });
+    closeEditModal();
+  } catch (e) {
+    alert("حدث خطأ أثناء الحفظ: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "حفظ التعديل";
   }
 };
 
@@ -620,42 +791,121 @@ const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-// إغلاق النوافذ بالضغط خارجها أو بزر Esc
-[addModal, $("viewImageModal"), $("empModal")].forEach(m => {
-  m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
-});
+const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal")];
+allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeAddModal(); closeViewModal(); $("empModal").classList.remove("open"); }
+  if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
 });
 
 /* ---------- الحذف ---------- */
 async function deleteAttachment(id) {
   if (!isAdmin) return;
-  if (!confirm("هل تريد حذف هذه الفاتورة وصورتها نهائياً؟")) return;
-  try {
-    await deleteDoc(doc(firestore, "invoice_attachments", id));
-  } catch (e) {
-    alert("حدث خطأ أثناء الحذف: " + e.message);
-  }
+  if (!confirm("هل تريد حذف هذه الفاتورة نهائياً؟")) return;
+  try { await deleteDoc(doc(firestore, "invoice_attachments", id)); }
+  catch (e) { alert("حدث خطأ أثناء الحذف: " + e.message); }
 }
 
-/* ---------- تصدير Excel ---------- */
-$("exportBtn").onclick = () => {
+/* ---------- تصدير Excel منسّق ---------- */
+$("exportBtn").onclick = async function() {
   if (!isAdmin) return;
   const list = getFiltered();
   if (!list.length) { alert("لا توجد بيانات لتصديرها"); return; }
-  const rows = list.map(a => ({
-    "التاريخ": a.date,
-    "المشروع / العمارة": a.target,
-    "الموظف": a.empCode && a.empCode !== "admin" ? (employeesMap[a.empCode] || a.empCode) : "",
-    "المبلغ": Number(a.amount) || 0,
-    "الملاحظة": a.note || "",
-    "الصورة": a.imageUrl ? "مرفقة" : ""
-  }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "الفواتير");
-  XLSX.writeFile(wb, `ارشيف_الفواتير_${localDate()}.xlsx`);
+  if (typeof ExcelJS === "undefined") { alert("تعذر تحميل مكتبة Excel، تأكد من الاتصال بالإنترنت."); return; }
+
+  const btn = this;
+  btn.disabled = true;
+  try {
+    const GOLD = "FFB8892B", GOLD_D = "FF8A6414", CREAM = "FFFBF5E6", CREAM2 = "FFF3E9CF", INK = "FF3A2E17";
+    const center = { horizontal: "center", vertical: "middle", wrapText: true };
+    const thin = { style: "thin", color: { argb: "FFD9C48A" } };
+    const border = { top: thin, left: thin, bottom: thin, right: thin };
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "شركة غسان القابضة";
+    const ws = wb.addWorksheet("الفواتير", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 42 }];
+
+    // عنوان الشركة
+    ws.mergeCells("A1:E1");
+    const t = ws.getCell("A1");
+    t.value = "شركة غسان القابضة";
+    t.font = { name: "Arial", size: 20, bold: true, color: { argb: "FFFFFFFF" } };
+    t.alignment = center;
+    t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD_D } };
+    ws.getRow(1).height = 38;
+
+    // سطر التقرير
+    const filterLabel = filterEmp === "all" ? "كل الموظفين"
+      : filterEmp === "__admin" ? "فواتير المدير / القديمة"
+      : (employeesMap[filterEmp] || filterEmp);
+    ws.mergeCells("A2:E2");
+    const s = ws.getCell("A2");
+    s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
+    s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
+    s.alignment = center;
+    s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
+    ws.getRow(2).height = 26;
+
+    // العناوين
+    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "الملاحظة"];
+    const hr = ws.getRow(3);
+    headers.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h;
+      c.font = { name: "Arial", size: 12, bold: true, color: { argb: "FFFFFFFF" } };
+      c.alignment = center;
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD } };
+      c.border = border;
+    });
+    hr.height = 28;
+
+    // الصفوف
+    let total = 0;
+    list.forEach((a, idx) => {
+      const amount = Number(a.amount) || 0;
+      total += amount;
+      const empName = a.empCode && a.empCode !== "admin" ? (employeesMap[a.empCode] || a.empCode) : "المدير";
+      const note = a.note || "";
+      const row = ws.addRow([a.date || "", empName, a.target || "", amount, note]);
+      row.height = Math.max(24, Math.ceil(note.length / 36) * 18 + 8);
+      row.eachCell({ includeEmpty: true }, (c, col) => {
+        c.alignment = center;
+        c.border = border;
+        c.font = { name: "Arial", size: 11, color: { argb: INK } };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
+        if (col === 4) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } }; }
+      });
+    });
+
+    // الإجمالي
+    const tr = ws.addRow(["الإجمالي", "", "", total, `عدد الفواتير: ${list.length}`]);
+    ws.mergeCells(`A${tr.number}:C${tr.number}`);
+    tr.height = 30;
+    tr.eachCell({ includeEmpty: true }, (c, col) => {
+      c.alignment = center;
+      c.border = border;
+      c.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6C872" } };
+      if (col === 4) c.numFmt = "#,##0.00";
+    });
+
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `ارشيف_الفواتير_${filterEmp === "all" ? "الكل" : filterLabel}_${localDate()}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  } catch (e) {
+    console.error(e);
+    alert("حدث خطأ أثناء التصدير: " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
 };
 </script>
 </body>
