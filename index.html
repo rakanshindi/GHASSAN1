@@ -83,6 +83,16 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .tabs button.active{background:linear-gradient(180deg,#c9a227,#a77c1c);color:#2b2110}
 .emp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f0e6c8;font-size:13px}
 .role-badge{background:var(--cream2);color:var(--gold-d);padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800;border:1px solid var(--gold-l)}
+.tag{display:inline-flex;align-items:center;gap:5px;background:var(--cream2);border:1px solid var(--gold-l);color:var(--gold-d);padding:3px 10px;border-radius:20px;font-size:12px;font-weight:800;margin:2px}
+.tag b{cursor:pointer;color:#b42318;font-size:11px}
+.picker{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px}
+.picker .chips{min-height:8px;margin-bottom:6px}
+.picker-search{width:100%;height:38px !important;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:13px;margin-bottom:6px;background:#fffdf7}
+.picker-list{max-height:170px;overflow-y:auto;border-top:1px solid #f0e6c8}
+.picker-item{display:flex;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid #f7f0dc;font-size:14px;cursor:pointer;font-weight:600}
+.picker-item input{width:18px;height:18px;accent-color:#b8892b}
+.check-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;margin-bottom:14px}
+.check-row input{width:18px;height:18px;accent-color:#b8892b}
 @media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}.hero h1{font-size:26px}}
 </style>
 </head>
@@ -135,6 +145,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       <span id="currentUser" style="color:var(--muted);font-size:12px"></span>
     </div>
     <div class="top-left">
+      <button class="btn blue sm" id="projManageBtn" style="display:none">🏗️ المشاريع</button>
       <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
       <button class="btn secondary sm" id="exportBtn" style="display:none">📊 تصدير Excel</button>
       <button class="btn secondary sm" id="logoutBtn">خروج</button>
@@ -150,6 +161,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
     <div class="toolbar">
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
       <select id="empFilter" class="select-input" style="display:none"></select>
+      <select id="projFilter" class="select-input" style="display:none"></select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
     <div class="table-wrap">
@@ -177,9 +189,12 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
     </div>
 
     <div class="field">
-      <label>اسم / رقم المشروع أو رقم العمارة *</label>
-      <input id="attTarget" list="targetsHistory" placeholder="مثال: مشروع 11، عمارة جشم 23...">
-      <datalist id="targetsHistory"></datalist>
+      <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
+      <div class="picker" id="addPicker">
+        <div class="chips"></div>
+        <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
+        <div class="picker-list"></div>
+      </div>
     </div>
 
     <div class="field">
@@ -228,8 +243,12 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       <button class="close-btn" id="closeEditModalBtn">✕</button>
     </div>
     <div class="field">
-      <label>اسم / رقم المشروع أو العمارة *</label>
-      <input id="editTarget" list="targetsHistory">
+      <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
+      <div class="picker" id="editPicker">
+        <div class="chips"></div>
+        <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
+        <div class="picker-list"></div>
+      </div>
     </div>
     <div class="field">
       <label>التاريخ *</label>
@@ -265,6 +284,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       <label>اسم الموظف</label>
       <input id="newEmpName" placeholder="اسم الموظف">
     </div>
+    <label class="check-row"><input type="checkbox" id="newEmpAdmin"> صلاحية مدير (يقدر يسوي كل شيء مثل المدير)</label>
     <button class="btn green" id="addEmpBtn" style="width:100%">➕ إضافة موظف</button>
     <div id="empList" style="margin-top:16px"></div>
   </div>
@@ -285,11 +305,28 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
       <label>اسم الموظف</label>
       <input id="editEmpName">
     </div>
+    <label class="check-row"><input type="checkbox" id="editEmpAdmin"> صلاحية مدير (يقدر يسوي كل شيء مثل المدير)</label>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">عند تغيير الرقم تُنقل كل فواتير الموظف للرقم الجديد تلقائياً، ويحتاج الموظف أن يدخل بالرقم الجديد.</p>
     <div style="display:flex;gap:10px">
       <button class="btn green" id="saveEmpEditBtn" style="flex:1">حفظ</button>
       <button class="btn secondary" id="cancelEmpEditBtn">إلغاء</button>
     </div>
+  </div>
+</div>
+
+<!-- نافذة: إدارة المشاريع -->
+<div class="modal-backdrop" id="projModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>🏗️ إدارة المشاريع</h2>
+      <button class="close-btn" id="closeProjModalBtn">✕</button>
+    </div>
+    <div class="field">
+      <label>اسم المشروع / العمارة</label>
+      <input id="newProjName" placeholder="مثال: جشم 11" autocomplete="off">
+    </div>
+    <button class="btn green" id="addProjBtn" style="width:100%">➕ إضافة مشروع</button>
+    <div id="projList" style="margin-top:16px"></div>
   </div>
 </div>
 
@@ -335,8 +372,14 @@ let previewUrl = null;
 let isAdmin = false;
 let empCode = null;
 let loggingIn = false;
-let employeesMap = {};
+let employeesMap = {};   // code -> name
+let employeesData = {};  // code -> {name,isAdmin}
+let projectsMap = {};    // id -> name
+let projUnsub = null;
+let selfUnsub = null;
+let myEmpName = "";
 let filterEmp = "all";
+let filterProj = "all";
 let editingId = null;
 let editingEmpOld = null;
 
@@ -345,31 +388,54 @@ const money = n => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).
 const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" }[m]));
 const localDate = () => new Date().toLocaleDateString("en-CA");
 const CODE_RE = /^[A-Za-z0-9_-]+$/;
+const itemTargets = i => (Array.isArray(i.targets) && i.targets.length) ? i.targets : (i.target ? [i.target] : []);
+const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || i.empName || i.empCode);
 
 /* ---------- تسجيل الدخول ---------- */
 function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; }
 function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
-function enterApp(user, code) {
-  isAdmin = !user.isAnonymous;
-  empCode = isAdmin ? null : code;
-  filterEmp = "all";
+function stopListeners() {
+  [unsubscribe, empUnsub, projUnsub, selfUnsub].forEach(u => { if (u) u(); });
+  unsubscribe = empUnsub = projUnsub = selfUnsub = null;
+}
+
+function applyRole(admin, code) {
+  isAdmin = admin;
+  empCode = code || null;
+  filterEmp = "all"; filterProj = "all";
+  $("roleBadge").textContent = admin ? "مدير" : "موظف";
+  ["empManageBtn", "projManageBtn", "exportBtn", "empFilter", "projFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  if (empUnsub) { empUnsub(); empUnsub = null; }
+  if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
+  listenToAttachments();
+}
+
+function enterApp(user, code, emp) {
+  stopListeners();
+  const isEmail = !user.isAnonymous;
+  myEmpName = isEmail ? "المدير" : (emp?.name || "");
   $("loginScreen").style.display = "none";
   $("app").style.display = "block";
-  $("currentUser").textContent = isAdmin ? (user.email || "") : "رقم الموظف: " + code;
-  $("roleBadge").textContent = isAdmin ? "مدير" : "موظف";
-  $("empManageBtn").style.display = isAdmin ? "" : "none";
-  $("exportBtn").style.display = isAdmin ? "" : "none";
-  $("empFilter").style.display = isAdmin ? "" : "none";
-  if (isAdmin) listenToEmployees();
-  listenToAttachments();
+  $("currentUser").textContent = isEmail ? (user.email || "") : "رقم الموظف: " + code;
+  listenToProjects();
+  applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
+  if (!isEmail) {
+    // متابعة بيانات الموظف نفسه (تغيّر الصلاحية أو الحذف)
+    selfUnsub = onSnapshot(doc(firestore, "employees", code), snap => {
+      if (!snap.exists()) { signOut(auth); return; }
+      const d = snap.data();
+      myEmpName = d.name || "";
+      const a = d.isAdmin === true;
+      if (a !== isAdmin) applyRole(a, code);
+    }, () => { signOut(auth); });
+  }
 }
 
 onAuthStateChanged(auth, async user => {
   if (loggingIn) return;
   if (!user) {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-    if (empUnsub) { empUnsub(); empUnsub = null; }
+    stopListeners();
     attachments = [];
     showLogin();
     return;
@@ -377,8 +443,11 @@ onAuthStateChanged(auth, async user => {
   if (!user.isAnonymous) { enterApp(user); return; }
   try {
     const snap = await getDoc(doc(firestore, "sessions", user.uid));
-    if (snap.exists()) enterApp(user, snap.data().code);
-    else { await signOut(auth); showLogin(); }
+    if (!snap.exists()) { await signOut(auth); showLogin(); return; }
+    const code = snap.data().code;
+    const esnap = await getDoc(doc(firestore, "employees", code));
+    if (!esnap.exists()) { await signOut(auth); showLogin(); return; }
+    enterApp(user, code, esnap.data());
   } catch (e) { await signOut(auth); showLogin(); }
 });
 
@@ -409,9 +478,10 @@ async function empLogin() {
       showError("الرقم التعريفي غير صحيح.");
       return;
     }
+    const esnap = await getDoc(doc(firestore, "employees", code));
     $("loginError").style.display = "none";
     loggingIn = false;
-    enterApp(cred.user, code);
+    enterApp(cred.user, code, esnap.exists() ? esnap.data() : {});
   } catch (e) {
     console.error(e);
     showError(e.code === "auth/admin-restricted-operation"
@@ -446,10 +516,10 @@ $("logoutBtn").onclick = () => signOut(auth);
 function listenToEmployees() {
   if (empUnsub) empUnsub();
   empUnsub = onSnapshot(collection(firestore, "employees"), snap => {
-    employeesMap = {};
-    snap.docs.forEach(d => { employeesMap[d.id] = d.data().name || ""; });
+    employeesMap = {}; employeesData = {};
+    snap.docs.forEach(d => { employeesData[d.id] = d.data(); employeesMap[d.id] = d.data().name || ""; });
     renderEmployees();
-    updateEmpFilter();
+    updateFilters();
     renderTable();
   }, err => console.error(err));
 }
@@ -459,7 +529,7 @@ function renderEmployees() {
   $("empList").innerHTML = ids.length
     ? ids.map(id => `
       <div class="emp-row">
-        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong><br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}</span></div>
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}</span></div>
         <div style="display:flex;gap:6px">
           <button class="btn blue sm" data-empedit="${escapeHTML(id)}">تعديل</button>
           <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
@@ -468,16 +538,32 @@ function renderEmployees() {
     : `<div class="empty">لا يوجد موظفون بعد</div>`;
 }
 
-function updateEmpFilter() {
-  const ids = Object.keys(employeesMap).sort();
-  if (filterEmp !== "all" && filterEmp !== "__admin" && !(filterEmp in employeesMap)) filterEmp = "all";
+function updateFilters() {
+  if (!isAdmin) return;
+  // فلتر الموظفين (يشمل الموظفين المحذوفين الذين لهم فواتير)
+  const opts = {};
+  Object.keys(employeesMap).forEach(c => opts[c] = `${employeesMap[c] || c} (${c})`);
+  attachments.forEach(a => {
+    if (a.empCode && a.empCode !== "admin" && !(a.empCode in opts)) opts[a.empCode] = `${a.empName || a.empCode} (محذوف)`;
+  });
+  const codes = Object.keys(opts).sort((x, y) => opts[x].localeCompare(opts[y], "ar"));
+  if (filterEmp !== "all" && filterEmp !== "__admin" && !(filterEmp in opts)) filterEmp = "all";
   $("empFilter").innerHTML =
     `<option value="all">👥 كل الموظفين</option>` +
-    ids.map(id => `<option value="${escapeHTML(id)}">${escapeHTML(employeesMap[id] || id)} (${escapeHTML(id)})</option>`).join("") +
+    codes.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(opts[c])}</option>`).join("") +
     `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
   $("empFilter").value = filterEmp;
+
+  // فلتر المشاريع
+  const names = [...new Set([...Object.values(projectsMap), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
+  if (filterProj !== "all" && !names.includes(filterProj)) filterProj = "all";
+  $("projFilter").innerHTML =
+    `<option value="all">🏗️ كل المشاريع</option>` +
+    names.map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
+  $("projFilter").value = filterProj;
 }
 $("empFilter").onchange = function() { filterEmp = this.value; renderTable(); };
+$("projFilter").onchange = function() { filterProj = this.value; renderTable(); };
 
 $("empManageBtn").onclick = () => $("empModal").classList.add("open");
 $("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
@@ -490,10 +576,18 @@ $("addEmpBtn").onclick = async () => {
   if (!name) { alert("أدخل اسم الموظف"); return; }
   if (code in employeesMap) { alert("هذا الرقم مستخدم من قبل"); return; }
   try {
-    await setDoc(doc(firestore, "employees", code), { name, createdAt: Date.now() });
-    $("newEmpCode").value = ""; $("newEmpName").value = "";
+    await setDoc(doc(firestore, "employees", code), { name, isAdmin: $("newEmpAdmin").checked, createdAt: Date.now() });
+    $("newEmpCode").value = ""; $("newEmpName").value = ""; $("newEmpAdmin").checked = false;
   } catch (e) { alert("حدث خطأ: " + e.message); }
 };
+
+async function batchUpdate(items, makeData) {
+  for (let i = 0; i < items.length; i += 400) {
+    const batch = writeBatch(firestore);
+    items.slice(i, i + 400).forEach(a => batch.update(doc(firestore, "invoice_attachments", a.id), makeData(a)));
+    await batch.commit();
+  }
+}
 
 $("empList").addEventListener("click", async e => {
   if (!isAdmin) return;
@@ -503,13 +597,19 @@ $("empList").addEventListener("click", async e => {
     editingEmpOld = edit.dataset.empedit;
     $("editEmpCode").value = editingEmpOld;
     $("editEmpName").value = employeesMap[editingEmpOld] || "";
+    $("editEmpAdmin").checked = employeesData[editingEmpOld]?.isAdmin === true;
     $("empEditModal").classList.add("open");
     return;
   }
   if (del) {
-    if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها (فواتيره تبقى محفوظة).")) return;
-    try { await deleteDoc(doc(firestore, "employees", del.dataset.empdel)); }
-    catch (err) { alert("حدث خطأ: " + err.message); }
+    const code = del.dataset.empdel;
+    if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها، ويبقى اسمه ظاهراً في فواتيره القديمة.")) return;
+    try {
+      const name = employeesMap[code] || "";
+      const mine = attachments.filter(a => a.empCode === code);
+      if (mine.length && name) await batchUpdate(mine, () => ({ empName: name }));
+      await deleteDoc(doc(firestore, "employees", code));
+    } catch (err) { alert("حدث خطأ: " + err.message); }
   }
 });
 
@@ -522,6 +622,7 @@ $("saveEmpEditBtn").onclick = async function() {
   const oldCode = editingEmpOld;
   const newCode = $("editEmpCode").value.trim();
   const name = $("editEmpName").value.trim();
+  const adminFlag = $("editEmpAdmin").checked;
   if (!CODE_RE.test(newCode)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
   if (!name) { alert("أدخل اسم الموظف"); return; }
   if (newCode !== oldCode && newCode in employeesMap) { alert("هذا الرقم مستخدم من موظف آخر"); return; }
@@ -530,15 +631,11 @@ $("saveEmpEditBtn").onclick = async function() {
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
     if (newCode === oldCode) {
-      await updateDoc(doc(firestore, "employees", oldCode), { name });
+      await updateDoc(doc(firestore, "employees", oldCode), { name, isAdmin: adminFlag });
     } else {
-      await setDoc(doc(firestore, "employees", newCode), { name, createdAt: Date.now() });
+      await setDoc(doc(firestore, "employees", newCode), { name, isAdmin: adminFlag, createdAt: Date.now() });
       const mine = attachments.filter(a => a.empCode === oldCode);
-      for (let i = 0; i < mine.length; i += 400) {
-        const batch = writeBatch(firestore);
-        mine.slice(i, i + 400).forEach(a => batch.update(doc(firestore, "invoice_attachments", a.id), { empCode: newCode }));
-        await batch.commit();
-      }
+      await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
       if (filterEmp === oldCode) filterEmp = newCode;
     }
@@ -551,6 +648,117 @@ $("saveEmpEditBtn").onclick = async function() {
   }
 };
 
+/* ---------- المشاريع ---------- */
+function listenToProjects() {
+  if (projUnsub) projUnsub();
+  projUnsub = onSnapshot(collection(firestore, "projects"), snap => {
+    projectsMap = {};
+    snap.docs.forEach(d => { projectsMap[d.id] = d.data().name || ""; });
+    renderProjects();
+    renderPicker("add"); renderPicker("edit");
+    updateFilters();
+  }, err => console.error(err));
+}
+
+function renderProjects() {
+  const ids = Object.keys(projectsMap).sort((x, y) => projectsMap[x].localeCompare(projectsMap[y], "ar"));
+  $("projList").innerHTML = ids.length
+    ? ids.map(id => `
+      <div class="emp-row">
+        <strong>${escapeHTML(projectsMap[id])}</strong>
+        <div style="display:flex;gap:6px">
+          <button class="btn blue sm" data-projedit="${escapeHTML(id)}">تعديل</button>
+          <button class="btn red sm" data-projdel="${escapeHTML(id)}">حذف</button>
+        </div>
+      </div>`).join("")
+    : `<div class="empty">لا توجد مشاريع بعد</div>`;
+}
+
+$("projManageBtn").onclick = () => $("projModal").classList.add("open");
+$("closeProjModalBtn").onclick = () => $("projModal").classList.remove("open");
+
+const projNameExists = n => Object.values(projectsMap).some(x => x.trim().toLowerCase() === n.trim().toLowerCase());
+
+async function addProject() {
+  if (!isAdmin) return;
+  const name = $("newProjName").value.trim();
+  if (!name) { alert("أدخل اسم المشروع"); return; }
+  if (projNameExists(name)) { alert("هذا المشروع موجود من قبل"); return; }
+  try {
+    await addDoc(collection(firestore, "projects"), { name, createdAt: Date.now() });
+    $("newProjName").value = "";
+  } catch (e) { alert("حدث خطأ: " + e.message); }
+}
+$("addProjBtn").onclick = addProject;
+$("newProjName").addEventListener("keydown", e => { if (e.key === "Enter") addProject(); });
+
+$("projList").addEventListener("click", async e => {
+  if (!isAdmin) return;
+  const edit = e.target.closest("[data-projedit]");
+  const del = e.target.closest("[data-projdel]");
+  if (edit) {
+    const id = edit.dataset.projedit;
+    const oldName = projectsMap[id];
+    const newName = (prompt("اسم المشروع الجديد:", oldName) || "").trim();
+    if (!newName || newName === oldName) return;
+    if (projNameExists(newName)) { alert("هذا الاسم موجود من قبل"); return; }
+    try {
+      await updateDoc(doc(firestore, "projects", id), { name: newName });
+      const affected = attachments.filter(a => itemTargets(a).includes(oldName));
+      if (affected.length && confirm(`تحديث الاسم أيضاً في ${affected.length} فاتورة؟`)) {
+        await batchUpdate(affected, a => {
+          const t = itemTargets(a).map(x => x === oldName ? newName : x);
+          return { targets: t, target: t.join(" + ") };
+        });
+      }
+    } catch (err) { alert("حدث خطأ: " + err.message); }
+  }
+  if (del) {
+    if (!confirm("حذف المشروع من القائمة؟ الفواتير القديمة تبقى بالاسم المسجل فيها.")) return;
+    try { await deleteDoc(doc(firestore, "projects", del.dataset.projdel)); }
+    catch (err) { alert("حدث خطأ: " + err.message); }
+  }
+});
+
+/* ---------- اختيار المشاريع (متعدد) ---------- */
+const pickers = { add: new Set(), edit: new Set() };
+
+function renderPicker(key) {
+  const root = $(key + "Picker");
+  const set = pickers[key];
+  const q = root.querySelector(".picker-search").value.trim().toLowerCase();
+  root.querySelector(".chips").innerHTML = [...set].map(n =>
+    `<span class="tag">${escapeHTML(n)} <b data-rm="${escapeHTML(n)}">✕</b></span>`).join("");
+  const names = [...new Set([...Object.values(projectsMap), ...set])].filter(Boolean)
+    .sort((x, y) => x.localeCompare(y, "ar"))
+    .filter(n => n.toLowerCase().includes(q));
+  const list = root.querySelector(".picker-list");
+  if (!Object.keys(projectsMap).length && !set.size) {
+    list.innerHTML = `<div class="empty" style="padding:14px">لا توجد مشاريع، اطلب من المدير إضافتها.</div>`;
+  } else if (!names.length) {
+    list.innerHTML = `<div class="empty" style="padding:14px">لا توجد نتائج</div>`;
+  } else {
+    list.innerHTML = names.map(n =>
+      `<label class="picker-item"><input type="checkbox" data-name="${escapeHTML(n)}" ${set.has(n) ? "checked" : ""}> ${escapeHTML(n)}</label>`).join("");
+  }
+}
+["add", "edit"].forEach(key => {
+  const root = $(key + "Picker");
+  root.addEventListener("change", e => {
+    const cb = e.target.closest("input[data-name]");
+    if (!cb) return;
+    cb.checked ? pickers[key].add(cb.dataset.name) : pickers[key].delete(cb.dataset.name);
+    renderPicker(key);
+  });
+  root.addEventListener("click", e => {
+    const rm = e.target.closest("[data-rm]");
+    if (!rm) return;
+    pickers[key].delete(rm.dataset.rm);
+    renderPicker(key);
+  });
+  root.querySelector(".picker-search").addEventListener("input", () => renderPicker(key));
+});
+
 /* ---------- قراءة الفواتير ---------- */
 function listenToAttachments() {
   if (unsubscribe) unsubscribe();
@@ -559,17 +767,12 @@ function listenToAttachments() {
   unsubscribe = onSnapshot(q, snapshot => {
     attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
     attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    updateDatalist();
+    updateFilters();
     renderTable();
   }, err => {
     $("attachmentsBody").innerHTML =
       `<tr><td colspan="6"><div class="empty">تعذر تحميل البيانات: ${escapeHTML(err.message)}</div></td></tr>`;
   });
-}
-
-function updateDatalist() {
-  const targets = [...new Set(attachments.map(a => a.target).filter(Boolean))];
-  $("targetsHistory").innerHTML = targets.map(t => `<option value="${escapeHTML(t)}">`).join("");
 }
 
 function getFiltered() {
@@ -579,12 +782,14 @@ function getFiltered() {
       ? (!i.empCode || i.empCode === "admin")
       : i.empCode === filterEmp);
   }
+  if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
   const q = $("searchInput").value.trim().toLowerCase();
   if (!q) return list;
   return list.filter(item =>
     String(item.target || "").toLowerCase().includes(q) ||
     String(item.note || "").toLowerCase().includes(q) ||
-    String(item.date || "").includes(q)
+    String(item.date || "").includes(q) ||
+    empLabel(item).toLowerCase().includes(q)
   );
 }
 
@@ -602,13 +807,14 @@ function renderTable() {
 
   tbody.innerHTML = filtered.map(item => {
     const url = escapeHTML(item.imageUrl || "");
-    const title = escapeHTML(item.target || "");
+    const title = escapeHTML(itemTargets(item).join(" + "));
+    const tags = itemTargets(item).map(n => `<span class="tag">${escapeHTML(n)}</span>`).join("");
     const empName = isAdmin && item.empCode && item.empCode !== "admin"
-      ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(employeesMap[item.empCode] || item.empCode)}</small>` : "";
+      ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>` : "";
     return `
     <tr>
       <td>${escapeHTML(item.date)}</td>
-      <td><strong>${title}</strong>${empName}</td>
+      <td>${tags}${empName}</td>
       <td class="amount-cell">${money(item.amount)}</td>
       <td>${escapeHTML(item.note || "-")}</td>
       <td>${item.imageUrl
@@ -649,7 +855,9 @@ function clearPreview() {
   $("photoActions").style.display = "grid";
 }
 function resetAddForm() {
-  $("attTarget").value = "";
+  pickers.add.clear();
+  $("addPicker").querySelector(".picker-search").value = "";
+  renderPicker("add");
   $("attDate").value = localDate();
   $("attAmount").value = "";
   $("attNote").value = "";
@@ -712,12 +920,12 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 
 /* ---------- الحفظ ---------- */
 $("saveAttachmentBtn").onclick = async function() {
-  const target = $("attTarget").value.trim();
+  const targets = [...pickers.add];
   const date = $("attDate").value;
   const amount = Number($("attAmount").value);
   const note = $("attNote").value.trim();
 
-  if (!target) { alert("أدخل اسم أو رقم المشروع / العمارة"); return; }
+  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
   if (!date) { alert("اختر تاريخ الفاتورة"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   if (!selectedBlob) { alert("يرجى إرفاق صورة الفاتورة"); return; }
@@ -728,10 +936,16 @@ $("saveAttachmentBtn").onclick = async function() {
   try {
     const imageUrl = await blobToDataURL(selectedBlob);
     if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
+    let code = "admin", name = "المدير";
+    if (empCode) {
+      code = empCode; name = myEmpName;
+      try { const es = await getDoc(doc(firestore, "employees", empCode)); if (es.exists()) name = es.data().name || name; } catch (_) {}
+    }
     await addDoc(collection(firestore, "invoice_attachments"), {
-      date, target, amount, note, imageUrl,
+      date, targets, target: targets.join(" + "), amount, note, imageUrl,
       createdAt: Date.now(),
-      empCode: isAdmin ? "admin" : empCode,
+      empCode: code,
+      empName: name,
       createdBy: auth.currentUser.uid
     });
     closeAddModal();
@@ -749,7 +963,9 @@ function openEdit(id) {
   const item = attachments.find(a => a.id === id);
   if (!item) return;
   editingId = id;
-  $("editTarget").value = item.target || "";
+  pickers.edit = new Set(itemTargets(item));
+  $("editPicker").querySelector(".picker-search").value = "";
+  renderPicker("edit");
   $("editDate").value = item.date || localDate();
   $("editAmount").value = item.amount ?? "";
   $("editNote").value = item.note || "";
@@ -761,17 +977,17 @@ $("cancelEditBtn").onclick = closeEditModal;
 
 $("saveEditBtn").onclick = async function() {
   if (!isAdmin || !editingId) return;
-  const target = $("editTarget").value.trim();
+  const targets = [...pickers.edit];
   const date = $("editDate").value;
   const amount = Number($("editAmount").value);
   const note = $("editNote").value.trim();
-  if (!target) { alert("أدخل اسم أو رقم المشروع / العمارة"); return; }
+  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
-    await updateDoc(doc(firestore, "invoice_attachments", editingId), { target, date, amount, note });
+    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, target: targets.join(" + "), date, amount, note });
     closeEditModal();
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
@@ -791,7 +1007,7 @@ const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal")];
+const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal")];
 allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
@@ -835,9 +1051,10 @@ $("exportBtn").onclick = async function() {
     ws.getRow(1).height = 38;
 
     // سطر التقرير
-    const filterLabel = filterEmp === "all" ? "كل الموظفين"
+    const empPart = filterEmp === "all" ? "كل الموظفين"
       : filterEmp === "__admin" ? "فواتير المدير / القديمة"
-      : (employeesMap[filterEmp] || filterEmp);
+      : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
+    const filterLabel = filterProj === "all" ? empPart : `${empPart} - ${filterProj}`;
     ws.mergeCells("A2:E2");
     const s = ws.getCell("A2");
     s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
@@ -864,9 +1081,9 @@ $("exportBtn").onclick = async function() {
     list.forEach((a, idx) => {
       const amount = Number(a.amount) || 0;
       total += amount;
-      const empName = a.empCode && a.empCode !== "admin" ? (employeesMap[a.empCode] || a.empCode) : "المدير";
+      const empName = empLabel(a);
       const note = a.note || "";
-      const row = ws.addRow([a.date || "", empName, a.target || "", amount, note]);
+      const row = ws.addRow([a.date || "", empName, itemTargets(a).join(" + "), amount, note]);
       row.height = Math.max(24, Math.ceil(note.length / 36) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
@@ -895,7 +1112,7 @@ $("exportBtn").onclick = async function() {
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `ارشيف_الفواتير_${filterEmp === "all" ? "الكل" : filterLabel}_${localDate()}.xlsx`;
+    link.download = `ارشيف_الفواتير_${(filterEmp === "all" && filterProj === "all") ? "الكل" : filterLabel}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
