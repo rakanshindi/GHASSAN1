@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <style>
 :root{
   --gold:#b8892b; --gold-d:#8a6414; --gold-l:#e6c872;
@@ -13,7 +14,6 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
 
-/* الترويسة */
 .hero{
   background:linear-gradient(135deg,#7a560f 0%,#c9a227 50%,#7a560f 100%);
   color:#fffaf0;text-align:center;padding:26px 16px 22px;
@@ -99,7 +99,6 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 input[type=date]{min-width:0;width:100%}
 .modal-footer{display:flex;gap:10px;margin-top:18px}
 
-/* ======== الجوال (iPhone / Android) ======== */
 @media(max-width:640px){
   html{-webkit-text-size-adjust:100%}
   body{overflow-x:hidden}
@@ -131,7 +130,6 @@ input[type=date]{min-width:0;width:100%}
   .toolbar .search-input{grid-column:1/-1;min-width:0;width:100%}
   .select-input{min-width:0;width:100%}
 
-  /* الجدول يتحول إلى بطاقات */
   .table-wrap{overflow:visible}
   table,thead,tbody,tr,td{display:block;width:100%;min-width:0}
   table{min-width:0}
@@ -148,7 +146,6 @@ input[type=date]{min-width:0;width:100%}
   tr.inv .thumb{width:56px;height:56px}
   .amount-cell{font-size:16px}
 
-  /* النوافذ */
   .modal-backdrop{padding:0;align-items:flex-end}
   .modal{max-width:none;width:100%;max-height:100vh;max-height:100dvh;border-radius:18px 18px 0 0;padding:14px 14px 0}
   #addModal .modal,#editModal .modal,#empEditModal .modal{height:100vh;height:100dvh;border-radius:0}
@@ -161,7 +158,6 @@ input[type=date]{min-width:0;width:100%}
   .modal-footer{position:sticky;bottom:0;margin:10px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fffdf7;border-top:1px solid var(--line);z-index:5}
   .modal-footer .btn{min-height:48px}
 
-  /* نافذة الإرفاق مضغوطة */
   .photo-actions{gap:8px}
   .photo-actions .btn{flex-direction:row;padding:10px 6px;font-size:13px;min-height:46px}
   .photo-actions .ico{font-size:20px}
@@ -179,7 +175,10 @@ input[type=date]{min-width:0;width:100%}
 .row2 input[type=number]{-moz-appearance:textfield}
 .split-box{display:none;margin-top:8px;background:var(--cream2);border:1px dashed var(--gold);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;color:var(--ink)}
 .split-box .split-title{color:var(--gold-d);margin-bottom:4px}
-.split-box .split-line{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.split-box .split-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0}
+.split-line input{width:110px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px;text-align:center;background:#fff;color:var(--ink);font-family:inherit}
+.split-status{margin-top:6px;font-weight:800}
+.split-status.ok{color:#15803d}.split-status.bad{color:#b42318}
 </style>
 </head>
 <body>
@@ -234,6 +233,7 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn blue sm" id="projManageBtn" style="display:none">🏗️ المشاريع</button>
       <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
       <button class="btn secondary sm" id="exportBtn" style="display:none">📊 تصدير Excel</button>
+      <button class="btn secondary sm" id="pdfBtn" style="display:none">📄 صور الفواتير PDF</button>
       <button class="btn secondary sm" id="logoutBtn">خروج</button>
     </div>
   </div>
@@ -248,6 +248,12 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
       <select id="empFilter" class="select-input" style="display:none"></select>
       <select id="projFilter" class="select-input" style="display:none"></select>
+      <select id="sortSelect" class="select-input">
+        <option value="added_desc">⏱️ آخر إضافة أولاً</option>
+        <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
+        <option value="date_desc">📅 التاريخ: الأحدث أولاً</option>
+        <option value="date_asc">📅 التاريخ: الأقدم أولاً</option>
+      </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
     <div class="table-wrap">
@@ -471,6 +477,7 @@ let selfUnsub = null;
 let myEmpName = "";
 let filterEmp = "all";
 let filterProj = "all";
+let sortMode = "added_desc";
 let editingId = null;
 let editingEmpOld = null;
 
@@ -489,10 +496,14 @@ function splitAmount(amount, n) {
   arr[n - 1] += cents - base * n;
   return arr.map(c => c / 100);
 }
+// حصص المشاريع: المبالغ المخصصة المحفوظة إن وُجدت وصحيحة، وإلا تقسيم بالتساوي
 function shares(item) {
   const t = itemTargets(item);
   if (!t.length) return [{ name: "", amount: Number(item.amount) || 0 }];
-  const a = splitAmount(item.amount, t.length);
+  const sp = item.splits;
+  const ok = Array.isArray(sp) && sp.length === t.length &&
+    Math.round(sp.reduce((s, x) => s + (Number(x) || 0), 0) * 100) === Math.round((Number(item.amount) || 0) * 100);
+  const a = ok ? sp.map(Number) : splitAmount(item.amount, t.length);
   return t.map((name, i) => ({ name, amount: a[i] }));
 }
 function effAmount(item) {
@@ -517,8 +528,9 @@ function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
   filterEmp = "all"; filterProj = "all";
+  sortMode = "added_desc"; $("sortSelect").value = sortMode;
   $("roleBadge").textContent = admin ? "مدير" : "موظف";
-  ["empManageBtn", "projManageBtn", "exportBtn", "empFilter", "projFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
   listenToAttachments();
@@ -534,7 +546,6 @@ function enterApp(user, code, emp) {
   listenToProjects();
   applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
   if (!isEmail) {
-    // متابعة بيانات الموظف نفسه (تغيّر الصلاحية أو الحذف)
     selfUnsub = onSnapshot(doc(firestore, "employees", code), snap => {
       if (!snap.exists()) { signOut(auth); return; }
       const d = snap.data();
@@ -653,7 +664,6 @@ function renderEmployees() {
 
 function updateFilters() {
   if (!isAdmin) return;
-  // فلتر الموظفين (يشمل الموظفين المحذوفين الذين لهم فواتير)
   const opts = {};
   Object.keys(employeesMap).forEach(c => opts[c] = `${employeesMap[c] || c} (${c})`);
   attachments.forEach(a => {
@@ -667,7 +677,6 @@ function updateFilters() {
     `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
   $("empFilter").value = filterEmp;
 
-  // فلتر المشاريع
   const names = [...new Set([...Object.values(projectsMap), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
   if (filterProj !== "all" && !names.includes(filterProj)) filterProj = "all";
   $("projFilter").innerHTML =
@@ -835,6 +844,7 @@ $("projList").addEventListener("click", async e => {
 
 /* ---------- اختيار المشاريع (متعدد) ---------- */
 const pickers = { add: new Set(), edit: new Set() };
+const splitMan = { add: {}, edit: {} }; // مبالغ معدّلة يدوياً: اسم المشروع -> المبلغ
 
 function renderPicker(key) {
   const root = $(key + "Picker");
@@ -856,18 +866,57 @@ function renderPicker(key) {
   }
   renderSplit(key);
 }
+
+// حساب التقسيم: المبالغ المعدّلة يدوياً تبقى، والباقي يوزع بالتساوي على غير المعدّلة
+function computeSplit(key) {
+  const names = [...pickers[key]];
+  const man = splitMan[key];
+  Object.keys(man).forEach(n => { if (!names.includes(n)) delete man[n]; });
+  const total = Math.round((Number($(key === "add" ? "attAmount" : "editAmount").value) || 0) * 100);
+  const free = names.filter(n => !(n in man));
+  const manCents = names.reduce((s, n) => s + (n in man ? Math.round(man[n] * 100) : 0), 0);
+  const res = {};
+  names.forEach(n => { if (n in man) res[n] = man[n]; });
+  if (free.length) splitAmount(Math.max(total - manCents, 0) / 100, free.length).forEach((v, i) => res[free[i]] = v);
+  const diff = total - names.reduce((s, n) => s + Math.round(res[n] * 100), 0);
+  return { names, res, diff };
+}
+function splitStatus(key) {
+  const el = $(key + "Split").querySelector(".split-status");
+  if (!el) return;
+  const { diff } = computeSplit(key);
+  el.className = "split-status " + (diff === 0 ? "ok" : "bad");
+  el.textContent = diff === 0 ? "✓ المجموع مطابق لمبلغ الفاتورة" : `⚠ الفرق عن مبلغ الفاتورة: ${money(diff / 100)}`;
+}
 function renderSplit(key) {
   const box = $(key + "Split");
-  const names = [...pickers[key]];
   const amount = Number($(key === "add" ? "attAmount" : "editAmount").value);
-  if (names.length < 2 || !(amount > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
-  const parts = splitAmount(amount, names.length);
-  box.innerHTML = `<div class="split-title">💰 المبلغ يُقسم بالتساوي على ${names.length} مشاريع:</div>` +
-    names.map((n, i) => `<div class="split-line"><span>${escapeHTML(n)}</span><span>${money(parts[i])}</span></div>`).join("");
+  if (pickers[key].size < 2 || !(amount > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const { names, res } = computeSplit(key);
+  box.innerHTML = `<div class="split-title">💰 يُقسم المبلغ بالتساوي، ويمكنك تعديل مبلغ كل مشروع:</div>` +
+    names.map(n => `<div class="split-line"><span>${escapeHTML(n)}</span><input type="number" inputmode="decimal" min="0" step="0.01" data-split="${escapeHTML(n)}" value="${res[n].toFixed(2)}"></div>`).join("") +
+    `<div class="split-status"></div><button type="button" class="btn secondary sm" data-splitreset="1" style="margin-top:6px">إعادة التقسيم بالتساوي</button>`;
   box.style.display = "block";
+  splitStatus(key);
 }
-$("attAmount").addEventListener("input", () => renderSplit("add"));
-$("editAmount").addEventListener("input", () => renderSplit("edit"));
+["add", "edit"].forEach(key => {
+  const box = $(key + "Split");
+  box.addEventListener("input", e => {
+    const inp = e.target.closest("input[data-split]");
+    if (!inp) return;
+    splitMan[key][inp.dataset.split] = Math.max(Number(inp.value) || 0, 0);
+    const { res } = computeSplit(key);
+    box.querySelectorAll("input[data-split]").forEach(x => {
+      if (x !== inp && !(x.dataset.split in splitMan[key])) x.value = res[x.dataset.split].toFixed(2);
+    });
+    splitStatus(key);
+  });
+  box.addEventListener("click", e => {
+    if (e.target.closest("[data-splitreset]")) { splitMan[key] = {}; renderSplit(key); }
+  });
+});
+$("attAmount").addEventListener("input", () => { splitMan.add = {}; renderSplit("add"); });
+$("editAmount").addEventListener("input", () => { splitMan.edit = {}; renderSplit("edit"); });
 
 ["add", "edit"].forEach(key => {
   const root = $(key + "Picker");
@@ -902,6 +951,17 @@ function listenToAttachments() {
   });
 }
 
+const sortList = l => [...l].sort((a, b) => {
+  const ca = a.createdAt || 0, cb = b.createdAt || 0;
+  switch (sortMode) {
+    case "added_asc": return ca - cb;
+    case "date_desc": return String(b.date || "").localeCompare(String(a.date || "")) || cb - ca;
+    case "date_asc": return String(a.date || "").localeCompare(String(b.date || "")) || ca - cb;
+    default: return cb - ca;
+  }
+});
+$("sortSelect").onchange = function() { sortMode = this.value; renderTable(); };
+
 function getFiltered() {
   let list = attachments;
   if (isAdmin && filterEmp !== "all") {
@@ -911,13 +971,13 @@ function getFiltered() {
   }
   if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
   const q = $("searchInput").value.trim().toLowerCase();
-  if (!q) return list;
-  return list.filter(item =>
+  if (!q) return sortList(list);
+  return sortList(list.filter(item =>
     String(item.target || "").toLowerCase().includes(q) ||
     String(item.note || "").toLowerCase().includes(q) ||
     String(item.date || "").includes(q) ||
     empLabel(item).toLowerCase().includes(q)
-  );
+  ));
 }
 
 function renderTable() {
@@ -989,6 +1049,7 @@ function clearPreview() {
   $("photoActions").style.display = "grid";
 }
 function resetAddForm() {
+  splitMan.add = {};
   pickers.add.clear();
   $("addPicker").querySelector(".picker-search").value = "";
   renderPicker("add");
@@ -1065,6 +1126,9 @@ $("saveAttachmentBtn").onclick = async function() {
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   if (!selectedBlob) { alert("يرجى إرفاق صورة الفاتورة"); return; }
   if (!auth.currentUser) { alert("يرجى تسجيل الدخول أولاً"); return; }
+  const sp = computeSplit("add");
+  if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
+  const splits = sp.names.map(n => sp.res[n]);
 
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
@@ -1077,7 +1141,7 @@ $("saveAttachmentBtn").onclick = async function() {
       try { const es = await getDoc(doc(firestore, "employees", empCode)); if (es.exists()) name = es.data().name || name; } catch (_) {}
     }
     await addDoc(collection(firestore, "invoice_attachments"), {
-      date, targets, target: targets.join(" + "), amount, note, imageUrl,
+      date, targets, splits, target: targets.join(" + "), amount, note, imageUrl,
       createdAt: Date.now(),
       empCode: code,
       empName: name,
@@ -1099,6 +1163,8 @@ function openEdit(id) {
   if (!item) return;
   editingId = id;
   pickers.edit = new Set(itemTargets(item));
+  splitMan.edit = {};
+  if (itemTargets(item).length > 1) shares(item).forEach(x => splitMan.edit[x.name] = x.amount);
   $("editPicker").querySelector(".picker-search").value = "";
   renderPicker("edit");
   $("editDate").value = item.date || localDate();
@@ -1120,10 +1186,13 @@ $("saveEditBtn").onclick = async function() {
   if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
+  const sp = computeSplit("edit");
+  if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
+  const splits = sp.names.map(n => sp.res[n]);
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
-    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, target: targets.join(" + "), date, amount, note });
+    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, note });
     closeEditModal();
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
@@ -1177,7 +1246,6 @@ $("exportBtn").onclick = async function() {
     const ws = wb.addWorksheet("الفواتير", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
     ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 42 }];
 
-    // عنوان الشركة
     ws.mergeCells("A1:E1");
     const t = ws.getCell("A1");
     t.value = "شركة غسان القابضة";
@@ -1186,7 +1254,6 @@ $("exportBtn").onclick = async function() {
     t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD_D } };
     ws.getRow(1).height = 38;
 
-    // سطر التقرير
     const empPart = filterEmp === "all" ? "كل الموظفين"
       : filterEmp === "__admin" ? "فواتير المدير / القديمة"
       : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
@@ -1199,7 +1266,6 @@ $("exportBtn").onclick = async function() {
     s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
     ws.getRow(2).height = 26;
 
-    // العناوين
     const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "الملاحظة"];
     const hr = ws.getRow(3);
     headers.forEach((h, i) => {
@@ -1212,7 +1278,6 @@ $("exportBtn").onclick = async function() {
     });
     hr.height = 28;
 
-    // الصفوف (صف لكل مشروع بحصته)
     const money2 = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
     const exportRows = [];
     list.forEach(a => {
@@ -1240,7 +1305,6 @@ $("exportBtn").onclick = async function() {
     });
     total = Math.round(total * 100) / 100;
 
-    // الإجمالي
     const tr = ws.addRow(["الإجمالي", "", "", total, `عدد الفواتير: ${list.length}`]);
     ws.mergeCells(`A${tr.number}:C${tr.number}`);
     tr.height = 30;
@@ -1268,6 +1332,69 @@ $("exportBtn").onclick = async function() {
     alert("حدث خطأ أثناء التصدير: " + e.message);
   } finally {
     btn.disabled = false;
+  }
+};
+
+/* ---------- تحميل صور الفواتير في PDF واحد (للمدير) ---------- */
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = rej; i.src = src; });
+function wrapLines(ctx, text, maxW) {
+  const out = []; let line = "";
+  String(text).split(/\s+/).forEach(w => {
+    const t = line ? line + " " + w : w;
+    if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  });
+  if (line) out.push(line);
+  return out;
+}
+$("pdfBtn").onclick = async function() {
+  if (!isAdmin) return;
+  const list = getFiltered().filter(i => i.imageUrl);
+  if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
+  if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
+  const btn = this, label = btn.textContent;
+  btn.disabled = true;
+  try {
+    const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
+    const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
+    const W = 1240, H = Math.round(W * PH / PW);
+    let pages = 0;
+    for (let n = 0; n < list.length; n++) {
+      btn.textContent = `جاري التجهيز ${n + 1}/${list.length}`;
+      const item = list[n];
+      let img;
+      try { img = await loadImg(item.imageUrl); } catch (_) { continue; }
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#8a6414"; ctx.fillRect(0, 0, W, 90);
+      ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+      ctx.font = "bold 40px Tahoma, Arial, sans-serif";
+      ctx.fillText("شركة غسان القابضة", W / 2, 60);
+      ctx.textAlign = "right"; ctx.fillStyle = "#3a2e17";
+      ctx.font = "bold 30px Tahoma, Arial, sans-serif";
+      const sh = shares(item);
+      const proj = sh.map(x => sh.length > 1 ? `${x.name} (${money(x.amount)})` : x.name).join(" + ");
+      const lines = [`المشروع: ${proj}`, `التاريخ: ${item.date || "-"}   |   المبلغ: ${money(item.amount)}`, `الموظف: ${empLabel(item)}`];
+      if (item.note) lines.push(`الملاحظة: ${item.note}`);
+      let y = 150;
+      lines.forEach(l => wrapLines(ctx, l, W - 100).forEach(r => { ctx.fillText(r, W - 50, y); y += 46; }));
+      const top = y + 10, bottom = H - 70;
+      const k = Math.min((W - 80) / img.width, (bottom - top) / img.height);
+      const iw = img.width * k, ih = img.height * k;
+      ctx.drawImage(img, (W - iw) / 2, top + (bottom - top - ih) / 2, iw, ih);
+      ctx.textAlign = "center"; ctx.font = "24px Tahoma, Arial, sans-serif"; ctx.fillStyle = "#8a7a58";
+      ctx.fillText(`${n + 1} / ${list.length}`, W / 2, H - 25);
+      if (pages) pdf.addPage();
+      pdf.addImage(c.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, PW, PH);
+      pages++;
+    }
+    if (!pages) alert("تعذر تحميل أي صورة");
+    else pdf.save(`صور_الفواتير_${localDate()}.pdf`);
+  } catch (e) {
+    console.error(e);
+    alert("حدث خطأ أثناء إنشاء PDF: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = label;
   }
 };
 </script>
