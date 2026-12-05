@@ -88,7 +88,9 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 
 .login-card{max-width:410px;margin:40px auto;background:#fff;border:1px solid var(--line);border-top:5px solid var(--gold);border-radius:16px;padding:25px;box-shadow:0 4px 16px rgba(138,100,20,.12)}
 .login-error{color:#b42318;background:#fef2f2;padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;display:none}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:16px}
+.tabs button{padding-inline:6px;font-size:14px}
+.login-ok{color:#14532d;background:#e8f6ee;border:1px solid #9fd3b4;padding:10px;border-radius:10px;font-size:14px;font-weight:700;margin-bottom:12px;display:none}
 .tabs button{background:var(--cream2);color:var(--ink)}
 .tabs button.active{background:linear-gradient(180deg,#c9a227,#a77c1c);color:#2b2110}
 .emp-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f0e6c8;font-size:13px}
@@ -206,8 +208,10 @@ input[type=date]{min-width:0;width:100%}
     <div class="tabs">
       <button id="tabEmp" class="active">👷 موظف</button>
       <button id="tabAdmin">🛡️ مدير</button>
+      <button id="tabReg">📝 تسجيل جديد</button>
     </div>
     <div id="loginError" class="login-error"></div>
+    <div id="loginOk" class="login-ok"></div>
 
     <div id="empForm">
       <div class="field">
@@ -215,6 +219,22 @@ input[type=date]{min-width:0;width:100%}
         <input id="empCodeInput" type="text" inputmode="numeric" autocomplete="off" placeholder="أدخل رقمك التعريفي">
       </div>
       <button class="btn green" id="empLoginBtn" style="width:100%">دخول</button>
+    </div>
+
+    <div id="regForm" style="display:none">
+      <div class="field">
+        <label>الاسم</label>
+        <input id="regName" type="text" autocomplete="off" placeholder="اسمك الكامل">
+      </div>
+      <div class="field">
+        <label>رقم الجوال</label>
+        <input id="regPhone" type="tel" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxx" maxlength="10">
+      </div>
+      <div class="field">
+        <label>الرقم السري (6 أحرف أو أرقام على الأقل)</label>
+        <input id="regPin" type="text" autocomplete="off" placeholder="اختر رقماً سرياً تدخل به">
+      </div>
+      <button class="btn green" id="regBtn" style="width:100%">تسجيل</button>
     </div>
 
     <div id="adminForm" style="display:none">
@@ -641,16 +661,60 @@ onAuthStateChanged(auth, async user => {
   } catch (e) { await signOut(auth); showLogin(); }
 });
 
-$("tabEmp").onclick = () => {
-  $("tabEmp").classList.add("active"); $("tabAdmin").classList.remove("active");
-  $("empForm").style.display = "block"; $("adminForm").style.display = "none";
+function showLoginTab(t) {
+  [["tabEmp", "empForm", "emp"], ["tabAdmin", "adminForm", "admin"], ["tabReg", "regForm", "reg"]].forEach(([b, f, k]) => {
+    $(b).classList.toggle("active", k === t);
+    $(f).style.display = k === t ? "block" : "none";
+  });
   $("loginError").style.display = "none";
-};
-$("tabAdmin").onclick = () => {
-  $("tabAdmin").classList.add("active"); $("tabEmp").classList.remove("active");
-  $("adminForm").style.display = "block"; $("empForm").style.display = "none";
-  $("loginError").style.display = "none";
-};
+  $("loginOk").style.display = "none";
+}
+$("tabEmp").onclick = () => showLoginTab("emp");
+$("tabAdmin").onclick = () => showLoginTab("admin");
+$("tabReg").onclick = () => showLoginTab("reg");
+
+/* ---------- تسجيل حساب جديد (موظف عادي) ---------- */
+const toLatinDigits = v => String(v || "").replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 1776);
+async function registerEmployee() {
+  const name = $("regName").value.trim();
+  const phone = toLatinDigits($("regPhone").value).replace(/\s+/g, "");
+  const pin = toLatinDigits($("regPin").value).trim();
+  const btn = $("regBtn");
+  if (name.length < 2) { showError("اكتب اسمك."); return; }
+  if (!/^05\d{8}$/.test(phone)) { showError("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
+  if (pin.length < 6 || !CODE_RE.test(pin)) { showError("الرقم السري: 6 أحرف أو أرقام على الأقل (إنجليزي بدون مسافات)."); return; }
+  btn.disabled = true; btn.textContent = "جاري التسجيل...";
+  loggingIn = true;
+  try {
+    const cred = await signInAnonymously(auth);
+    let taken = false;
+    try { taken = (await getDoc(doc(firestore, "employees", pin))).exists(); } catch (_) {}
+    if (taken) { showError("هذا الرقم السري مستخدم، اختر رقماً آخر."); await signOut(auth); return; }
+    try {
+      await setDoc(doc(firestore, "employees", pin), { name, phone, isAdmin: false, createdAt: Date.now(), selfRegistered: true });
+    } catch (e) {
+      console.error(e);
+      await signOut(auth);
+      showError(e.code === "permission-denied"
+        ? "تعذر التسجيل: الرقم السري قد يكون مستخدماً، أو التسجيل غير مفعّل في قواعد Firestore."
+        : "تعذر التسجيل: " + e.message);
+      return;
+    }
+    await signOut(auth);
+    ["regName", "regPhone", "regPin"].forEach(id => $(id).value = "");
+    showLoginTab("emp");
+    $("loginOk").textContent = "✅ تم التسجيل بنجاح، ادخل الآن برقمك السري.";
+    $("loginOk").style.display = "block";
+  } catch (e) {
+    console.error(e);
+    showError(e.code === "auth/admin-restricted-operation" ? "فعّل Anonymous في Firebase Authentication." : "تعذر التسجيل: " + e.message);
+  } finally {
+    loggingIn = false;
+    btn.disabled = false; btn.textContent = "تسجيل";
+  }
+}
+$("regBtn").onclick = registerEmployee;
+["regName", "regPhone", "regPin"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") registerEmployee(); }));
 
 async function empLogin() {
   const code = $("empCodeInput").value.trim();
@@ -719,7 +783,7 @@ function renderEmployees() {
   $("empList").innerHTML = ids.length
     ? ids.map(id => `
       <div class="emp-row">
-        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}</span></div>
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}${employeesData[id]?.phone ? ' · 📱 ' + escapeHTML(employeesData[id].phone) : ''}</span></div>
         <div style="display:flex;gap:6px">
           <button class="btn blue sm" data-empedit="${escapeHTML(id)}">تعديل</button>
           <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
@@ -822,7 +886,7 @@ $("saveEmpEditBtn").onclick = async function() {
     if (newCode === oldCode) {
       await updateDoc(doc(firestore, "employees", oldCode), { name, isAdmin: adminFlag });
     } else {
-      await setDoc(doc(firestore, "employees", newCode), { name, isAdmin: adminFlag, createdAt: Date.now() });
+      await setDoc(doc(firestore, "employees", newCode), { name, isAdmin: adminFlag, createdAt: Date.now(), ...(employeesData[oldCode]?.phone ? { phone: employeesData[oldCode].phone } : {}) });
       const mine = attachments.filter(a => a.empCode === oldCode);
       await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
