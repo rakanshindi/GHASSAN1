@@ -39,10 +39,20 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .btn.sm{padding:7px 11px;font-size:12px;border-radius:8px}
 
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 4px 16px rgba(138,100,20,.08)}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:15px}
-.stat{padding:16px;border-radius:14px;background:linear-gradient(180deg,#fff,var(--cream2));border:1px solid var(--line);border-right:5px solid var(--gold)}
-.stat small{color:var(--muted);font-weight:700}
-.stat strong{display:block;font-size:22px;margin-top:6px;color:var(--gold-d)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:15px}
+.stat{padding:10px 12px;border-radius:12px;background:linear-gradient(180deg,#fff,var(--cream2));border:1px solid var(--line);border-right:5px solid var(--gold)}
+.stat small{color:var(--muted);font-weight:700;font-size:12px}
+.stat .sub{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px}
+.stat strong{display:block;font-size:17px;margin-top:3px;color:var(--gold-d)}
+.stat.vat{background:linear-gradient(180deg,#fff,#d6f0e1);border-color:#9fd3b4;border-right-color:#15803d}
+.stat.vat small{color:#3f6b52}.stat.vat strong{color:#15803d}
+.vat-radio{display:flex;gap:10px}
+.vat-radio label.vr{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fffdf7;font-size:15px;cursor:pointer}
+.field .vat-radio input{width:auto;height:auto;margin:0;accent-color:#15803d}
+.vat-info{margin-top:8px;padding:8px 12px;border-radius:10px;background:#e8f6ee;border:1px solid #9fd3b4;color:#14532d;font-size:13px}
+.vat-info div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.vat-info b{font-weight:800}.vat-info b.v{color:#15803d}
+.vat-tag{color:#15803d;font-weight:700;font-size:12px}
 
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:15px}
 .search-input,.select-input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:14px;background:#fffdf7;font-family:inherit;color:var(--ink)}
@@ -93,7 +103,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .picker-item input{width:18px;height:18px;accent-color:#b8892b}
 .check-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;margin-bottom:14px}
 .check-row input{width:18px;height:18px;accent-color:#b8892b}
-@media(max-width:560px){.stats{grid-template-columns:1fr}.wrap{padding:12px}.hero h1{font-size:26px}}
+@media(max-width:560px){.stats{grid-template-columns:1fr 1fr}.stat.vat{grid-column:1/-1}.wrap{padding:12px}.hero h1{font-size:26px}}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row2 .field{min-width:0}
 input[type=date]{min-width:0;width:100%}
@@ -241,6 +251,9 @@ input[type=date]{min-width:0;width:100%}
   <div class="stats">
     <div class="stat"><small>إجمالي مبالغ الفواتير</small><strong id="totalAmount">0 ر.س</strong></div>
     <div class="stat"><small>عدد الفواتير</small><strong id="totalCount">0</strong></div>
+    <div class="stat"><small>إجمالي شامل الضريبة</small><span class="sub">فواتير الضريبة فقط</span><strong id="totalGross">0 ر.س</strong></div>
+    <div class="stat"><small>إجمالي بدون ضريبة</small><span class="sub">قبل الضريبة</span><strong id="totalNet">0 ر.س</strong></div>
+    <div class="stat vat"><small>إجمالي الضريبة (15%)</small><strong id="totalVat">0 ر.س</strong></div>
   </div>
 
   <div class="card">
@@ -248,6 +261,11 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
       <select id="empFilter" class="select-input" style="display:none"></select>
       <select id="projFilter" class="select-input" style="display:none"></select>
+      <select id="vatFilter" class="select-input" style="display:none">
+        <option value="all">🧾 كل الفواتير</option>
+        <option value="yes">✅ فواتير الضريبة فقط</option>
+        <option value="no">🚫 فواتير بدون ضريبة</option>
+      </select>
       <select id="sortSelect" class="select-input">
         <option value="added_desc">⏱️ آخر إضافة أولاً</option>
         <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
@@ -299,6 +317,15 @@ input[type=date]{min-width:0;width:100%}
         <label>المبلغ (ر.س) *</label>
         <input id="attAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
       </div>
+    </div>
+
+    <div class="field">
+      <label>هل المبلغ شامل الضريبة؟ *</label>
+      <div class="vat-radio">
+        <label class="vr"><input type="radio" name="attVat" value="yes"> نعم</label>
+        <label class="vr"><input type="radio" name="attVat" value="no"> لا</label>
+      </div>
+      <div class="vat-info" id="attVatInfo" style="display:none"></div>
     </div>
 
     <div class="field">
@@ -355,6 +382,15 @@ input[type=date]{min-width:0;width:100%}
         <input id="editAmount" type="number" inputmode="decimal" min="0" step="0.01">
       </div>
     </div>
+    <div class="field">
+      <label>هل المبلغ شامل الضريبة؟ *</label>
+      <div class="vat-radio">
+        <label class="vr"><input type="radio" name="editVat" value="yes"> نعم</label>
+        <label class="vr"><input type="radio" name="editVat" value="no"> لا</label>
+      </div>
+      <div class="vat-info" id="editVatInfo" style="display:none"></div>
+    </div>
+
     <div class="field">
       <label>الملاحظة / البيان</label>
       <textarea id="editNote" rows="2"></textarea>
@@ -477,6 +513,7 @@ let selfUnsub = null;
 let myEmpName = "";
 let filterEmp = "all";
 let filterProj = "all";
+let filterVat = "all";
 let sortMode = "added_desc";
 let editingId = null;
 let editingEmpOld = null;
@@ -513,6 +550,30 @@ function effAmount(item) {
   }
   return Number(item.amount) || 0;
 }
+/* ---------- ضريبة القيمة المضافة (15%) ---------- */
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const vatPart = amt => r2((Number(amt) || 0) * 15 / 115);   // المبلغ شامل الضريبة: الضريبة = المبلغ × 15 ÷ 115
+const itemVat = i => i.vat === true ? vatPart(effAmount(i)) : 0;
+const vatLabel = i => i.vat === true ? "نعم" : i.vat === false ? "لا" : "غير محدد";
+const vatSel = k => { const r = document.querySelector(`input[name="${k}Vat"]:checked`); return r ? r.value : ""; };
+function renderVatInfo(k) {
+  const box = $(k + "VatInfo");
+  const amt = Number($(k === "att" ? "attAmount" : "editAmount").value);
+  if (vatSel(k) !== "yes" || !(amt > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const v = vatPart(amt);
+  box.innerHTML = `<div><span>إجمالي المبلغ شامل الضريبة</span><b>${money(amt)}</b></div>` +
+    `<div><span>مبلغ الضريبة (15%)</span><b class="v">${money(v)}</b></div>` +
+    `<div><span>المبلغ قبل الضريبة</span><b>${money(r2(amt - v))}</b></div>`;
+  box.style.display = "block";
+}
+function setVatRadios(k, val) {
+  document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.checked = (val === "yes" && r.value === "yes") || (val === "no" && r.value === "no"));
+  renderVatInfo(k);
+}
+["att", "edit"].forEach(k => {
+  document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => renderVatInfo(k)));
+  $(k === "att" ? "attAmount" : "editAmount").addEventListener("input", () => renderVatInfo(k));
+});
 const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || i.empName || i.empCode);
 
 /* ---------- تسجيل الدخول ---------- */
@@ -527,10 +588,10 @@ function stopListeners() {
 function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
-  filterEmp = "all"; filterProj = "all";
+  filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   $("roleBadge").textContent = admin ? "مدير" : "موظف";
-  ["empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
   listenToAttachments();
@@ -686,6 +747,7 @@ function updateFilters() {
 }
 $("empFilter").onchange = function() { filterEmp = this.value; renderTable(); };
 $("projFilter").onchange = function() { filterProj = this.value; renderTable(); };
+$("vatFilter").onchange = function() { filterVat = this.value; renderTable(); };
 
 $("empManageBtn").onclick = () => $("empModal").classList.add("open");
 $("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
@@ -970,6 +1032,7 @@ function getFiltered() {
       : i.empCode === filterEmp);
   }
   if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
+  if (isAdmin && filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
   const q = $("searchInput").value.trim().toLowerCase();
   if (!q) return sortList(list);
   return sortList(list.filter(item =>
@@ -985,6 +1048,12 @@ function renderTable() {
   const sum = filtered.reduce((s, i) => s + effAmount(i), 0);
   $("totalAmount").textContent = money(sum);
   $("totalCount").textContent = filtered.length;
+  let gross = 0, vatSum = 0;
+  filtered.forEach(i => { if (i.vat === true) { const a = effAmount(i); gross += a; vatSum += vatPart(a); } });
+  gross = r2(gross); vatSum = r2(vatSum);
+  $("totalGross").textContent = money(gross);
+  $("totalVat").textContent = money(vatSum);
+  $("totalNet").textContent = money(r2(gross - vatSum));
 
   const tbody = $("attachmentsBody");
   if (!filtered.length) {
@@ -1003,13 +1072,14 @@ function renderTable() {
     const amountHTML = (isAdmin && filterProj !== "all" && multi)
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
+    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>` : "";
     const empName = isAdmin && item.empCode && item.empCode !== "admin"
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>` : "";
     return `
     <tr class="inv">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
       <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
-      <td class="amount-cell" data-label="المبلغ">${amountHTML}</td>
+      <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
       <td data-label="الملاحظة">${escapeHTML(item.note || "-")}</td>
       <td data-label="الصورة">${item.imageUrl
         ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
@@ -1055,6 +1125,7 @@ function resetAddForm() {
   renderPicker("add");
   $("attDate").value = localDate();
   $("attAmount").value = "";
+  setVatRadios("att", "");
   renderSplit("add");
   $("attNote").value = "";
   fileCamera.value = ""; fileGallery.value = "";
@@ -1124,6 +1195,8 @@ $("saveAttachmentBtn").onclick = async function() {
   if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
   if (!date) { alert("اختر تاريخ الفاتورة"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
+  const vatChoice = vatSel("att");
+  if (!vatChoice) { alert("اختر هل المبلغ شامل الضريبة (نعم أو لا)"); return; }
   if (!selectedBlob) { alert("يرجى إرفاق صورة الفاتورة"); return; }
   if (!auth.currentUser) { alert("يرجى تسجيل الدخول أولاً"); return; }
   const sp = computeSplit("add");
@@ -1141,7 +1214,7 @@ $("saveAttachmentBtn").onclick = async function() {
       try { const es = await getDoc(doc(firestore, "employees", empCode)); if (es.exists()) name = es.data().name || name; } catch (_) {}
     }
     await addDoc(collection(firestore, "invoice_attachments"), {
-      date, targets, splits, target: targets.join(" + "), amount, note, imageUrl,
+      date, targets, splits, target: targets.join(" + "), amount, vat: vatChoice === "yes", note, imageUrl,
       createdAt: Date.now(),
       empCode: code,
       empName: name,
@@ -1169,6 +1242,7 @@ function openEdit(id) {
   renderPicker("edit");
   $("editDate").value = item.date || localDate();
   $("editAmount").value = item.amount ?? "";
+  setVatRadios("edit", item.vat === true ? "yes" : item.vat === false ? "no" : "");
   renderSplit("edit");
   $("editNote").value = item.note || "";
   $("editModal").classList.add("open");
@@ -1186,13 +1260,15 @@ $("saveEditBtn").onclick = async function() {
   if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
+  const vatChoice = vatSel("edit");
+  if (!vatChoice) { alert("اختر هل المبلغ شامل الضريبة (نعم أو لا)"); return; }
   const sp = computeSplit("edit");
   if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
-    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, note });
+    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note });
     closeEditModal();
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
@@ -1244,9 +1320,9 @@ $("exportBtn").onclick = async function() {
     const wb = new ExcelJS.Workbook();
     wb.creator = "شركة غسان القابضة";
     const ws = wb.addWorksheet("الفواتير", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
-    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 42 }];
+    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 42 }];
 
-    ws.mergeCells("A1:E1");
+    ws.mergeCells("A1:G1");
     const t = ws.getCell("A1");
     t.value = "شركة غسان القابضة";
     t.font = { name: "Arial", size: 20, bold: true, color: { argb: "FFFFFFFF" } };
@@ -1257,8 +1333,9 @@ $("exportBtn").onclick = async function() {
     const empPart = filterEmp === "all" ? "كل الموظفين"
       : filterEmp === "__admin" ? "فواتير المدير / القديمة"
       : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
-    const filterLabel = filterProj === "all" ? empPart : `${empPart} - ${filterProj}`;
-    ws.mergeCells("A2:E2");
+    const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
+    const filterLabel = (filterProj === "all" ? empPart : `${empPart} - ${filterProj}`) + vatPartLbl;
+    ws.mergeCells("A2:G2");
     const s = ws.getCell("A2");
     s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
     s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
@@ -1266,7 +1343,7 @@ $("exportBtn").onclick = async function() {
     s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
     ws.getRow(2).height = 26;
 
-    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "الملاحظة"];
+    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة"];
     const hr = ws.getRow(3);
     headers.forEach((h, i) => {
       const c = hr.getCell(i + 1);
@@ -1284,16 +1361,16 @@ $("exportBtn").onclick = async function() {
       const sh = shares(a);
       sh.forEach(sx => {
         if (filterProj !== "all" && sx.name !== filterProj) return;
-        exportRows.push({ a, name: sx.name, amount: sx.amount, n: sh.length });
+        exportRows.push({ a, name: sx.name, amount: sx.amount, n: sh.length, vat: a.vat === true ? vatPart(sx.amount) : 0 });
       });
     });
-    let total = 0;
+    let total = 0, vatTotal = 0, grossTotal = 0;
     exportRows.forEach((r, idx) => {
-      total += r.amount;
+      total += r.amount; vatTotal += r.vat; if (r.a.vat === true) grossTotal += r.amount;
       const a = r.a;
       let note = a.note || "";
       if (r.n > 1) note += (note ? " — " : "") + `حصة من فاتورة بمبلغ ${money2(Number(a.amount) || 0)} مقسّمة على ${r.n} مشاريع`;
-      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, note]);
+      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note]);
       row.height = Math.max(24, Math.ceil(note.length / 36) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
@@ -1301,11 +1378,12 @@ $("exportBtn").onclick = async function() {
         c.font = { name: "Arial", size: 11, color: { argb: INK } };
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
         if (col === 4) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } }; }
+        if (col === 6) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF15803D" } }; }
       });
     });
-    total = Math.round(total * 100) / 100;
+    total = r2(total); vatTotal = r2(vatTotal); grossTotal = r2(grossTotal);
 
-    const tr = ws.addRow(["الإجمالي", "", "", total, `عدد الفواتير: ${list.length}`]);
+    const tr = ws.addRow(["الإجمالي", "", "", total, "", vatTotal, `عدد الفواتير: ${list.length}`]);
     ws.mergeCells(`A${tr.number}:C${tr.number}`);
     tr.height = 30;
     tr.eachCell({ includeEmpty: true }, (c, col) => {
@@ -1313,7 +1391,18 @@ $("exportBtn").onclick = async function() {
       c.border = border;
       c.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6C872" } };
-      if (col === 4) c.numFmt = "#,##0.00";
+      if (col === 4 || col === 6) c.numFmt = "#,##0.00";
+    });
+    [["إجمالي شامل الضريبة (فواتير الضريبة فقط)", grossTotal, "FFD6F0E1"], ["إجمالي بدون ضريبة (قبل الضريبة)", r2(grossTotal - vatTotal), "FFD6F0E1"], ["إجمالي الضريبة (15%)", vatTotal, "FFB7E4C7"]].forEach(([lbl, val, bg]) => {
+      const sr = ws.addRow([lbl, "", "", val]);
+      ws.mergeCells(`A${sr.number}:C${sr.number}`);
+      sr.height = 26;
+      sr.eachCell({ includeEmpty: true }, (c, col) => {
+        c.alignment = center; c.border = border;
+        c.font = { name: "Arial", size: 12, bold: true, color: { argb: "FF14532D" } };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+        if (col === 4) c.numFmt = "#,##0.00";
+      });
     });
 
     ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
@@ -1374,7 +1463,9 @@ $("pdfBtn").onclick = async function() {
       ctx.font = "bold 30px Tahoma, Arial, sans-serif";
       const sh = shares(item);
       const proj = sh.map(x => sh.length > 1 ? `${x.name} (${money(x.amount)})` : x.name).join(" + ");
-      const lines = [`المشروع: ${proj}`, `التاريخ: ${item.date || "-"}   |   المبلغ: ${money(item.amount)}`, `الموظف: ${empLabel(item)}`];
+      const lines = [`المشروع: ${proj}`, `التاريخ: ${item.date || "-"}   |   المبلغ: ${money(item.amount)}`];
+      if (item.vat === true) { const pv = vatPart(item.amount); lines.push(`شامل الضريبة   |   الضريبة (15%): ${money(pv)}   |   قبل الضريبة: ${money(r2((Number(item.amount) || 0) - pv))}`); }
+      lines.push(`الموظف: ${empLabel(item)}`);
       if (item.note) lines.push(`الملاحظة: ${item.note}`);
       let y = 150;
       lines.forEach(l => wrapLines(ctx, l, W - 100).forEach(r => { ctx.fillText(r, W - 50, y); y += 46; }));
