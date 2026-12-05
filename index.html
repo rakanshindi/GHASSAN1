@@ -985,7 +985,7 @@ $("saveMeBtn").onclick = async function() {
   if (!pinChanged && !phoneChanged) { closeMeModal(); return; }
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
-  let moved = false, created = false;
+  let moved = false, created = false, mine = [], stopped = false;
   try {
     if (!pinChanged) {
       await updateDoc(doc(firestore, "employees", old), { phone });
@@ -999,10 +999,17 @@ $("saveMeBtn").onclick = async function() {
       changingPin = true;
       await setDoc(doc(firestore, "employees", pin), { ...myEmpData, phone, createdAt: myEmpData.createdAt || Date.now() });
       created = true;
-      const mine = attachments.filter(a => a.empCode === old);
+      mine = attachments.filter(a => a.empCode === old);
       await batchUpdate(mine, () => ({ empCode: pin }));
       moved = true;
-      await deleteDoc(doc(firestore, "employees", old));
+      // نوقف المستمعين أولاً حتى لا يخرجنا مستمع الحساب قبل اكتمال حذف الرقم القديم
+      if (selfUnsub) { selfUnsub(); selfUnsub = null; }
+      if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+      stopped = true;
+      await Promise.race([
+        deleteDoc(doc(firestore, "employees", old)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة الحفظ، تحقق من الاتصال وأعد المحاولة")), 20000))
+      ]);
       closeMeModal();
       await signOut(auth);
       showLoginTab("emp");
@@ -1013,12 +1020,13 @@ $("saveMeBtn").onclick = async function() {
     console.error(e);
     changingPin = false;
     try {
-      if (moved) await batchUpdate(attachments.filter(a => a.empCode === pin), () => ({ empCode: old }));
+      if (moved) await batchUpdate(mine, () => ({ empCode: old }));
       if (created) await deleteDoc(doc(firestore, "employees", pin));
     } catch (_) {}
     alert(e.code === "permission-denied"
       ? "تعذر الحفظ: لا توجد صلاحية في قواعد Firestore لتغيير هذي البيانات."
       : "تعذر الحفظ: " + e.message);
+    if (stopped) location.reload();
   } finally {
     btn.disabled = false; btn.textContent = "حفظ";
   }
