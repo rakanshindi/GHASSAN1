@@ -215,8 +215,8 @@ input[type=date]{min-width:0;width:100%}
 
     <div id="empForm">
       <div class="field">
-        <label>الرقم التعريفي</label>
-        <input id="empCodeInput" type="text" inputmode="numeric" autocomplete="off" placeholder="أدخل رقمك التعريفي">
+        <label>الرقم السري</label>
+        <input id="empCodeInput" type="text" inputmode="numeric" autocomplete="off" placeholder="أدخل رقمك السري">
       </div>
       <button class="btn green" id="empLoginBtn" style="width:100%">دخول</button>
     </div>
@@ -264,6 +264,7 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
       <button class="btn secondary sm" id="exportBtn" style="display:none">📊 تصدير Excel</button>
       <button class="btn secondary sm" id="pdfBtn" style="display:none">📄 صور الفواتير PDF</button>
+      <button class="btn secondary sm" id="meBtn" style="display:none">⚙️ حسابي</button>
       <button class="btn secondary sm" id="logoutBtn">خروج</button>
     </div>
   </div>
@@ -430,12 +431,16 @@ input[type=date]{min-width:0;width:100%}
       <button class="close-btn" id="closeEmpModalBtn">✕</button>
     </div>
     <div class="field">
-      <label>الرقم التعريفي (أرقام أو حروف إنجليزية)</label>
+      <label>الرقم السري (أرقام أو حروف إنجليزية)</label>
       <input id="newEmpCode" placeholder="مثال: 48213" autocomplete="off">
     </div>
     <div class="field">
       <label>اسم الموظف</label>
       <input id="newEmpName" placeholder="اسم الموظف">
+    </div>
+    <div class="field">
+      <label>رقم الجوال (اختياري)</label>
+      <input id="newEmpPhone" type="tel" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxx" maxlength="10">
     </div>
     <label class="check-row"><input type="checkbox" id="newEmpAdmin"> صلاحية مدير (يقدر يسوي كل شيء مثل المدير)</label>
     <button class="btn green" id="addEmpBtn" style="width:100%">➕ إضافة موظف</button>
@@ -451,18 +456,65 @@ input[type=date]{min-width:0;width:100%}
       <button class="close-btn" id="closeEmpEditBtn">✕</button>
     </div>
     <div class="field">
-      <label>الرقم التعريفي</label>
+      <label>الرقم السري</label>
       <input id="editEmpCode" autocomplete="off">
     </div>
     <div class="field">
       <label>اسم الموظف</label>
       <input id="editEmpName">
     </div>
+    <div class="field">
+      <label>رقم الجوال</label>
+      <input id="editEmpPhone" type="tel" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxx" maxlength="10">
+    </div>
     <label class="check-row"><input type="checkbox" id="editEmpAdmin"> صلاحية مدير (يقدر يسوي كل شيء مثل المدير)</label>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">عند تغيير الرقم تُنقل كل فواتير الموظف للرقم الجديد تلقائياً، ويحتاج الموظف أن يدخل بالرقم الجديد.</p>
     <div class="modal-footer">
       <button class="btn green" id="saveEmpEditBtn" style="flex:1">حفظ</button>
       <button class="btn secondary" id="cancelEmpEditBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة: تأكيد حذف فاتورة -->
+<div class="modal-backdrop" id="delModal">
+  <div class="modal" style="max-width:420px;border-top-color:#b42318">
+    <div class="modal-header">
+      <h2>🗑️ تأكيد حذف الفاتورة</h2>
+      <button class="close-btn" id="closeDelBtn">✕</button>
+    </div>
+    <p style="margin:0 0 10px">هل أنت متأكد من حذف هذه الفاتورة؟ لا يمكن التراجع بعد الحذف.</p>
+    <div id="delDetails" style="background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.9"></div>
+    <div class="modal-footer">
+      <button class="btn red" id="confirmDelBtn" style="flex:1">نعم، احذف الفاتورة</button>
+      <button class="btn secondary" id="cancelDelBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة: حسابي (الموظف) -->
+<div class="modal-backdrop" id="meModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>⚙️ حسابي</h2>
+      <button class="close-btn" id="closeMeBtn">✕</button>
+    </div>
+    <div class="field">
+      <label>الاسم (يغيّره المدير فقط)</label>
+      <input id="meName" disabled>
+    </div>
+    <div class="field">
+      <label>رقم الجوال</label>
+      <input id="mePhone" type="tel" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxx" maxlength="10">
+    </div>
+    <div class="field">
+      <label>رقم سري جديد (اتركه فارغاً إذا ما تبغى تغييره)</label>
+      <input id="mePin" type="text" autocomplete="off" placeholder="6 أحرف أو أرقام على الأقل">
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">عند تغيير الرقم السري تنتقل فواتيرك للرقم الجديد، وتدخل بعدها بالرقم الجديد.</p>
+    <div class="modal-footer">
+      <button class="btn green" id="saveMeBtn" style="flex:1">حفظ</button>
+      <button class="btn secondary" id="cancelMeBtn">إلغاء</button>
     </div>
   </div>
 </div>
@@ -531,6 +583,8 @@ let projectsMap = {};    // id -> name
 let projUnsub = null;
 let selfUnsub = null;
 let myEmpName = "";
+let myEmpData = {};
+let changingPin = false;
 let filterEmp = "all";
 let filterProj = "all";
 let filterVat = "all";
@@ -612,6 +666,7 @@ function updateBadge() {
 function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
+  $("meBtn").style.display = code ? "" : "none";
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
@@ -625,6 +680,7 @@ function enterApp(user, code, emp) {
   stopListeners();
   const isEmail = !user.isAnonymous;
   myEmpName = isEmail ? "المدير" : (emp?.name || "");
+  myEmpData = emp || {};
   $("loginScreen").style.display = "none";
   $("app").style.display = "block";
   $("currentUser").textContent = isEmail ? (user.email || "") : "";
@@ -635,6 +691,7 @@ function enterApp(user, code, emp) {
       if (!snap.exists()) { signOut(auth); return; }
       const d = snap.data();
       myEmpName = d.name || "";
+      myEmpData = d;
       updateBadge();
       const a = d.isAdmin === true;
       if (a !== isAdmin) applyRole(a, code);
@@ -719,8 +776,8 @@ $("regBtn").onclick = registerEmployee;
 async function empLogin() {
   const code = $("empCodeInput").value.trim();
   const btn = $("empLoginBtn");
-  if (!code) { showError("أدخل رقمك التعريفي."); return; }
-  if (!CODE_RE.test(code)) { showError("الرقم التعريفي غير صحيح."); return; }
+  if (!code) { showError("أدخل رقمك السري."); return; }
+  if (!CODE_RE.test(code)) { showError("الرقم السري غير صحيح."); return; }
   btn.disabled = true; btn.textContent = "جاري الدخول...";
   loggingIn = true;
   try {
@@ -729,7 +786,7 @@ async function empLogin() {
       await setDoc(doc(firestore, "sessions", cred.user.uid), { code, createdAt: Date.now() });
     } catch (e) {
       await signOut(auth);
-      showError("الرقم التعريفي غير صحيح.");
+      showError("الرقم السري غير صحيح.");
       return;
     }
     const esnap = await getDoc(doc(firestore, "employees", code));
@@ -783,7 +840,7 @@ function renderEmployees() {
   $("empList").innerHTML = ids.length
     ? ids.map(id => `
       <div class="emp-row">
-        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم: ${escapeHTML(id)}${employeesData[id]?.phone ? ' · 📱 ' + escapeHTML(employeesData[id].phone) : ''}</span></div>
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم السري: ${escapeHTML(id)}${employeesData[id]?.phone ? ' · 📱 ' + escapeHTML(employeesData[id].phone) : ''}</span></div>
         <div style="display:flex;gap:6px">
           <button class="btn blue sm" data-empedit="${escapeHTML(id)}">تعديل</button>
           <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
@@ -825,12 +882,14 @@ $("addEmpBtn").onclick = async () => {
   if (!isAdmin) return;
   const code = $("newEmpCode").value.trim();
   const name = $("newEmpName").value.trim();
-  if (!CODE_RE.test(code)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
+  if (!CODE_RE.test(code)) { alert("الرقم السري: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
   if (!name) { alert("أدخل اسم الموظف"); return; }
   if (code in employeesMap) { alert("هذا الرقم مستخدم من قبل"); return; }
+  const phone = toLatinDigits($("newEmpPhone").value).replace(/\s+/g, "");
+  if (phone && !/^05\d{8}$/.test(phone)) { alert("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
   try {
-    await setDoc(doc(firestore, "employees", code), { name, isAdmin: $("newEmpAdmin").checked, createdAt: Date.now() });
-    $("newEmpCode").value = ""; $("newEmpName").value = ""; $("newEmpAdmin").checked = false;
+    await setDoc(doc(firestore, "employees", code), { name, phone, isAdmin: $("newEmpAdmin").checked, createdAt: Date.now() });
+    $("newEmpCode").value = ""; $("newEmpName").value = ""; $("newEmpPhone").value = ""; $("newEmpAdmin").checked = false;
   } catch (e) { alert("حدث خطأ: " + e.message); }
 };
 
@@ -850,6 +909,7 @@ $("empList").addEventListener("click", async e => {
     editingEmpOld = edit.dataset.empedit;
     $("editEmpCode").value = editingEmpOld;
     $("editEmpName").value = employeesMap[editingEmpOld] || "";
+    $("editEmpPhone").value = employeesData[editingEmpOld]?.phone || "";
     $("editEmpAdmin").checked = employeesData[editingEmpOld]?.isAdmin === true;
     $("empEditModal").classList.add("open");
     return;
@@ -876,17 +936,19 @@ $("saveEmpEditBtn").onclick = async function() {
   const newCode = $("editEmpCode").value.trim();
   const name = $("editEmpName").value.trim();
   const adminFlag = $("editEmpAdmin").checked;
-  if (!CODE_RE.test(newCode)) { alert("الرقم التعريفي: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
+  if (!CODE_RE.test(newCode)) { alert("الرقم السري: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
   if (!name) { alert("أدخل اسم الموظف"); return; }
   if (newCode !== oldCode && newCode in employeesMap) { alert("هذا الرقم مستخدم من موظف آخر"); return; }
+  const phone = toLatinDigits($("editEmpPhone").value).replace(/\s+/g, "");
+  if (phone && !/^05\d{8}$/.test(phone)) { alert("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
 
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
     if (newCode === oldCode) {
-      await updateDoc(doc(firestore, "employees", oldCode), { name, isAdmin: adminFlag });
+      await updateDoc(doc(firestore, "employees", oldCode), { name, phone, isAdmin: adminFlag });
     } else {
-      await setDoc(doc(firestore, "employees", newCode), { name, isAdmin: adminFlag, createdAt: Date.now(), ...(employeesData[oldCode]?.phone ? { phone: employeesData[oldCode].phone } : {}) });
+      await setDoc(doc(firestore, "employees", newCode), { name, phone, isAdmin: adminFlag, createdAt: Date.now() });
       const mine = attachments.filter(a => a.empCode === oldCode);
       await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
@@ -896,6 +958,67 @@ $("saveEmpEditBtn").onclick = async function() {
   } catch (e) {
     console.error(e);
     alert("حدث خطأ أثناء الحفظ: " + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "حفظ";
+  }
+};
+
+/* ---------- حسابي: الموظف يغيّر جواله ورقمه السري فقط ---------- */
+$("meBtn").onclick = () => {
+  $("meName").value = myEmpName || "";
+  $("mePhone").value = myEmpData.phone || "";
+  $("mePin").value = "";
+  $("meModal").classList.add("open");
+};
+const closeMeModal = () => $("meModal").classList.remove("open");
+$("closeMeBtn").onclick = closeMeModal;
+$("cancelMeBtn").onclick = closeMeModal;
+$("saveMeBtn").onclick = async function() {
+  if (!empCode) return;
+  const old = empCode;
+  const phone = toLatinDigits($("mePhone").value).replace(/\s+/g, "");
+  const pin = toLatinDigits($("mePin").value).trim();
+  if (phone && !/^05\d{8}$/.test(phone)) { alert("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
+  if (pin && (pin.length < 6 || !CODE_RE.test(pin))) { alert("الرقم السري: 6 أحرف أو أرقام على الأقل (إنجليزي بدون مسافات)"); return; }
+  const pinChanged = !!pin && pin !== old;
+  const phoneChanged = phone !== (myEmpData.phone || "");
+  if (!pinChanged && !phoneChanged) { closeMeModal(); return; }
+  const btn = this;
+  btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  let moved = false, created = false;
+  try {
+    if (!pinChanged) {
+      await updateDoc(doc(firestore, "employees", old), { phone });
+      myEmpData = { ...myEmpData, phone };
+      closeMeModal();
+      alert("تم حفظ رقم الجوال");
+    } else {
+      let taken = false;
+      try { taken = (await getDoc(doc(firestore, "employees", pin))).exists(); } catch (_) {}
+      if (taken) { alert("هذا الرقم السري مستخدم، اختر رقماً آخر"); return; }
+      changingPin = true;
+      await setDoc(doc(firestore, "employees", pin), { ...myEmpData, phone, createdAt: myEmpData.createdAt || Date.now() });
+      created = true;
+      const mine = attachments.filter(a => a.empCode === old);
+      await batchUpdate(mine, () => ({ empCode: pin }));
+      moved = true;
+      await deleteDoc(doc(firestore, "employees", old));
+      closeMeModal();
+      await signOut(auth);
+      showLoginTab("emp");
+      $("loginOk").textContent = "✅ تم تغيير الرقم السري، ادخل الآن بالرقم الجديد.";
+      $("loginOk").style.display = "block";
+    }
+  } catch (e) {
+    console.error(e);
+    changingPin = false;
+    try {
+      if (moved) await batchUpdate(attachments.filter(a => a.empCode === pin), () => ({ empCode: old }));
+      if (created) await deleteDoc(doc(firestore, "employees", pin));
+    } catch (_) {}
+    alert(e.code === "permission-denied"
+      ? "تعذر الحفظ: لا توجد صلاحية في قواعد Firestore لتغيير هذي البيانات."
+      : "تعذر الحفظ: " + e.message);
   } finally {
     btn.disabled = false; btn.textContent = "حفظ";
   }
@@ -1155,7 +1278,7 @@ function renderTable() {
         : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
       <td class="actions">
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
-          ${item.imageUrl ? `<button class="btn blue sm" data-act="view" data-url="${url}" data-title="${title}">عرض</button>` : ""}
+          ${item.imageUrl ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
@@ -1171,6 +1294,7 @@ $("attachmentsBody").addEventListener("click", e => {
   if (!el) return;
   const act = el.dataset.act;
   if (act === "view") openImageViewer(el.dataset.url, el.dataset.title);
+  if (act === "pdf") downloadInvoicePdf(el.dataset.id);
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
   if (act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
@@ -1357,19 +1481,37 @@ const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal")];
+const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal")];
 allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
 });
 
 /* ---------- الحذف ---------- */
-async function deleteAttachment(id) {
+let pendingDelId = null;
+function deleteAttachment(id) {
   if (!isAdmin) return;
-  if (!confirm("هل تريد حذف هذه الفاتورة نهائياً؟")) return;
-  try { await deleteDoc(doc(firestore, "invoice_attachments", id)); }
-  catch (e) { alert("حدث خطأ أثناء الحذف: " + e.message); }
+  const it = attachments.find(a => a.id === id);
+  if (!it) return;
+  pendingDelId = id;
+  $("delDetails").innerHTML =
+    `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b></div>` +
+    `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
+    `<div>💰 المبلغ: <b>${money(it.amount)}</b></div>` +
+    `<div>👤 الموظف: <b>${escapeHTML(empLabel(it))}</b></div>`;
+  $("delModal").classList.add("open");
 }
+const closeDelModal = () => { $("delModal").classList.remove("open"); pendingDelId = null; };
+$("closeDelBtn").onclick = closeDelModal;
+$("cancelDelBtn").onclick = closeDelModal;
+$("confirmDelBtn").onclick = async function() {
+  if (!isAdmin || !pendingDelId) return;
+  const id = pendingDelId, btn = this;
+  btn.disabled = true; btn.textContent = "جاري الحذف...";
+  try { await deleteDoc(doc(firestore, "invoice_attachments", id)); closeDelModal(); }
+  catch (e) { alert("حدث خطأ أثناء الحذف: " + e.message); }
+  finally { btn.disabled = false; btn.textContent = "نعم، احذف الفاتورة"; }
+};
 
 /* ---------- تصدير Excel منسّق ---------- */
 $("exportBtn").onclick = async function() {
@@ -1504,23 +1646,9 @@ function wrapLines(ctx, text, maxW) {
   if (line) out.push(line);
   return out;
 }
-$("pdfBtn").onclick = async function() {
-  if (!isAdmin) return;
-  const list = getFiltered().filter(i => i.imageUrl);
-  if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
-  if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
-  const btn = this, label = btn.textContent;
-  btn.disabled = true;
-  try {
-    const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
-    const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
-    const W = 1240, H = Math.round(W * PH / PW);
-    let pages = 0;
-    for (let n = 0; n < list.length; n++) {
-      btn.textContent = `جاري التجهيز ${n + 1}/${list.length}`;
-      const item = list[n];
+async function buildInvoiceCanvas(item, footer, W, H) {
       let img;
-      try { img = await loadImg(item.imageUrl); } catch (_) { continue; }
+      try { img = await loadImg(item.imageUrl); } catch (_) { return null; }
       const c = document.createElement("canvas"); c.width = W; c.height = H;
       const ctx = c.getContext("2d");
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
@@ -1543,7 +1671,53 @@ $("pdfBtn").onclick = async function() {
       const iw = img.width * k, ih = img.height * k;
       ctx.drawImage(img, (W - iw) / 2, top + (bottom - top - ih) / 2, iw, ih);
       ctx.textAlign = "center"; ctx.font = "24px Tahoma, Arial, sans-serif"; ctx.fillStyle = "#8a7a58";
-      ctx.fillText(`${n + 1} / ${list.length}`, W / 2, H - 25);
+      ctx.fillText(footer, W / 2, H - 25);
+  return c;
+}
+
+/* تحميل فاتورة واحدة كملف PDF (يُفتح ليحفظه المستخدم في الجوال أو الجهاز) */
+async function downloadInvoicePdf(id) {
+  const item = attachments.find(a => a.id === id);
+  if (!item) return;
+  if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
+  const win = window.open("", "_blank");   // نفتح التبويب فوراً حتى لا يمنعه الجوال
+  try {
+    const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
+    const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
+    const W = 1240, H = Math.round(W * PH / PW);
+    const c = await buildInvoiceCanvas(item, "", W, H);
+    if (!c) { if (win) win.close(); alert("تعذر تحميل صورة الفاتورة"); return; }
+    pdf.addImage(c.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, PW, PH);
+    const fname = `فاتورة_${itemTargets(item).join("+") || "بدون"}_${item.date || localDate()}.pdf`;
+    pdf.setProperties({ title: fname });
+    const url = URL.createObjectURL(pdf.output("blob"));
+    if (win) win.location.href = url;
+    else { const l = document.createElement("a"); l.href = url; l.download = fname; document.body.appendChild(l); l.click(); l.remove(); }
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  } catch (e) {
+    console.error(e);
+    if (win) win.close();
+    alert("حدث خطأ أثناء إنشاء ملف PDF: " + e.message);
+  }
+}
+
+$("pdfBtn").onclick = async function() {
+  if (!isAdmin) return;
+  const list = getFiltered().filter(i => i.imageUrl);
+  if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
+  if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
+  const btn = this, label = btn.textContent;
+  btn.disabled = true;
+  try {
+    const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
+    const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
+    const W = 1240, H = Math.round(W * PH / PW);
+    let pages = 0;
+    for (let n = 0; n < list.length; n++) {
+      btn.textContent = `جاري التجهيز ${n + 1}/${list.length}`;
+      const item = list[n];
+      const c = await buildInvoiceCanvas(item, `${n + 1} / ${list.length}`, W, H);
+      if (!c) continue;
       if (pages) pdf.addPage();
       pdf.addImage(c.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, PW, PH);
       pages++;
