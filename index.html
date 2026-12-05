@@ -21,15 +21,25 @@ body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system
 }
 .hero h1{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px;text-shadow:0 2px 6px rgba(0,0,0,.3)}
 .hero p{margin:6px 0 0;font-size:14px;color:#fdf0c9;font-weight:700}
-.brand{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
-.logo-badge{background:#fff;border-radius:14px;padding:6px 16px;display:flex;align-items:center;box-shadow:0 3px 10px rgba(60,40,5,.28);border:2px solid var(--gold-l)}
-.logo-badge img{height:64px;width:auto;display:block}
+.brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.logo-badge{background:#fff;border-radius:12px;padding:4px 14px;display:flex;align-items:center;box-shadow:0 3px 10px rgba(60,40,5,.28);border:2px solid var(--gold-l)}
+.logo-badge img{height:52px;width:auto;display:block}
+.hero{padding-top:16px !important;padding-bottom:12px !important}
+.hero h1{font-size:28px !important}
+.hero p{margin-top:2px !important}
+.hero .line{margin-top:6px !important}
 .hero .line{width:90px;height:3px;background:var(--gold-l);margin:10px auto 0;border-radius:3px}
 
 .wrap{max-width:1100px;margin:auto;padding:18px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;
   background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
 .top-right,.top-left{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top-right{flex:1 1 100%}
+.top-right .mini{margin-inline-start:auto;display:flex;gap:6px}
+.tiles{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;min-height:62px;font-size:12px;line-height:1.25;text-align:center;border-radius:12px}
+.tile[style*="display:none"],.tile[style*="display: none"]{display:none !important}
+.tile .ti{font-size:20px;line-height:1}
 
 button,.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:800;cursor:pointer;
   background:linear-gradient(180deg,#c9a227,#a77c1c);color:#2b2110;font-size:14px;
@@ -42,7 +52,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .btn.sm{padding:7px 11px;font-size:12px;border-radius:8px}
 
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 4px 16px rgba(138,100,20,.08)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:15px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:15px}
+.stat{min-width:0}
+.stat strong{overflow-wrap:anywhere}
+.stat.wide{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stat.wide strong{margin-top:0}
 .stat{padding:10px 12px;border-radius:12px;background:linear-gradient(180deg,#fff,var(--cream2));border:1px solid var(--line);border-right:5px solid var(--gold)}
 .stat small{color:var(--muted);font-weight:700;font-size:12px}
 .stat .sub{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px}
@@ -108,7 +122,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .picker-item input{width:18px;height:18px;accent-color:#b8892b}
 .check-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;margin-bottom:14px}
 .check-row input{width:18px;height:18px;accent-color:#b8892b}
-@media(max-width:560px){.logo-badge{padding:4px 12px}.logo-badge img{height:48px}.brand{gap:10px}.stats{grid-template-columns:1fr 1fr}.stat.vat{grid-column:1/-1}.wrap{padding:12px}.hero h1{font-size:26px}}
+@media(max-width:560px){.logo-badge{padding:3px 10px}.logo-badge img{height:40px}.brand{gap:4px}.stats{grid-template-columns:repeat(3,1fr)}.wrap{padding:12px}.hero h1{font-size:26px}}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row2 .field{min-width:0}
 input[type=date]{min-width:0;width:100%}
@@ -129,15 +143,16 @@ input[type=date]{min-width:0;width:100%}
   .wrap{padding:10px 10px calc(14px + env(safe-area-inset-bottom))}
   .login-card{margin:16px 12px;padding:18px}
 
-  .top{flex-direction:column;align-items:stretch;padding:10px;gap:10px}
-  .top-right{justify-content:space-between}
-  .top-left{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .top-left .btn{padding:10px 6px;font-size:13px}
+  .top{flex-direction:column;align-items:stretch;padding:10px;gap:8px}
+  .tile{min-height:58px;font-size:11px;padding:6px 2px}
 
-  .stats{grid-template-columns:1fr 1fr;gap:8px}
-  .stat{padding:10px 12px}
-  .stat small{font-size:12px}
-  .stat strong{font-size:16px}
+  .stats{grid-template-columns:repeat(3,1fr);gap:6px}
+  .stat{padding:8px 6px}
+  .stat small{font-size:11px}
+  .stat .sub{font-size:10px}
+  .stat strong{font-size:13px;line-height:1.35}
+  .stat.wide{padding:8px 12px}
+  .stat.wide strong{font-size:16px}
 
   .card{padding:12px}
   .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -264,23 +279,25 @@ input[type=date]{min-width:0;width:100%}
     <div class="top-right">
       <span class="role-badge" id="roleBadge"></span>
       <span id="currentUser" style="color:var(--muted);font-size:12px"></span>
+      <span class="mini">
+        <button class="btn secondary sm" id="meBtn" style="display:none">⚙️ حسابي</button>
+        <button class="btn secondary sm" id="logoutBtn">خروج</button>
+      </span>
     </div>
-    <div class="top-left">
-      <button class="btn blue sm" id="projManageBtn" style="display:none">🏗️ المشاريع</button>
-      <button class="btn blue sm" id="empManageBtn" style="display:none">👥 الموظفون</button>
-      <button class="btn secondary sm" id="exportBtn" style="display:none">📊 تصدير Excel</button>
-      <button class="btn secondary sm" id="pdfBtn" style="display:none">📄 صور الفواتير PDF</button>
-      <button class="btn secondary sm" id="meBtn" style="display:none">⚙️ حسابي</button>
-      <button class="btn secondary sm" id="logoutBtn">خروج</button>
+    <div class="tiles" id="tilesBox" style="display:none">
+      <button class="btn blue tile" id="projManageBtn" style="display:none"><span class="ti">🏗️</span><span>المشاريع</span></button>
+      <button class="btn blue tile" id="empManageBtn" style="display:none"><span class="ti">👥</span><span>الموظفون</span></button>
+      <button class="btn secondary tile" id="exportBtn" style="display:none" title="تصدير Excel"><span class="ti">📊</span><span>تصدير Excel</span></button>
+      <button class="btn secondary tile" id="pdfBtn" style="display:none" title="صور الفواتير PDF"><span class="ti">📄</span><span>صور PDF</span></button>
     </div>
   </div>
 
   <div class="stats">
     <div class="stat"><small>إجمالي مبالغ الفواتير</small><strong id="totalAmount">0 ر.س</strong></div>
-    <div class="stat"><small>عدد الفواتير</small><strong id="totalCount">0</strong></div>
     <div class="stat"><small>إجمالي شامل الضريبة</small><span class="sub">فواتير الضريبة فقط</span><strong id="totalGross">0 ر.س</strong></div>
     <div class="stat"><small>إجمالي بدون ضريبة</small><span class="sub">قبل الضريبة</span><strong id="totalNet">0 ر.س</strong></div>
-    <div class="stat vat"><small>إجمالي الضريبة (15%)</small><strong id="totalVat">0 ر.س</strong></div>
+    <div class="stat vat wide"><small>إجمالي الضريبة (15%)</small><strong id="totalVat">0 ر.س</strong></div>
+    <div class="stat wide"><small>عدد الفواتير</small><strong id="totalCount">0</strong></div>
   </div>
 
   <div class="card">
@@ -676,7 +693,7 @@ function applyRole(admin, code) {
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
-  ["empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
   listenToAttachments();
@@ -1720,7 +1737,7 @@ $("pdfBtn").onclick = async function() {
   const list = getFiltered().filter(i => i.imageUrl);
   if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
   if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
-  const btn = this, label = btn.textContent;
+  const btn = this, label = btn.innerHTML;
   btn.disabled = true;
   try {
     const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
@@ -1742,7 +1759,7 @@ $("pdfBtn").onclick = async function() {
     console.error(e);
     alert("حدث خطأ أثناء إنشاء PDF: " + e.message);
   } finally {
-    btn.disabled = false; btn.textContent = label;
+    btn.disabled = false; btn.innerHTML = label;
   }
 };
 </script>
