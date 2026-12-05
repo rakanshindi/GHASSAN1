@@ -585,12 +585,16 @@ function stopListeners() {
   unsubscribe = empUnsub = projUnsub = selfUnsub = null;
 }
 
+function updateBadge() {
+  $("roleBadge").textContent = (isAdmin ? "مدير" : "موظف") + (empCode && myEmpName ? " · " + myEmpName : "");
+}
+
 function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
-  $("roleBadge").textContent = admin ? "مدير" : "موظف";
+  updateBadge();
   ["empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
@@ -603,7 +607,7 @@ function enterApp(user, code, emp) {
   myEmpName = isEmail ? "المدير" : (emp?.name || "");
   $("loginScreen").style.display = "none";
   $("app").style.display = "block";
-  $("currentUser").textContent = isEmail ? (user.email || "") : "رقم الموظف: " + code;
+  $("currentUser").textContent = isEmail ? (user.email || "") : "";
   listenToProjects();
   applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
   if (!isEmail) {
@@ -611,6 +615,7 @@ function enterApp(user, code, emp) {
       if (!snap.exists()) { signOut(auth); return; }
       const d = snap.data();
       myEmpName = d.name || "";
+      updateBadge();
       const a = d.isAdmin === true;
       if (a !== isAdmin) applyRole(a, code);
     }, () => { signOut(auth); });
