@@ -21,6 +21,9 @@ body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system
 }
 .hero h1{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px;text-shadow:0 2px 6px rgba(0,0,0,.3)}
 .hero p{margin:6px 0 0;font-size:14px;color:#fdf0c9;font-weight:700}
+.brand{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.logo-badge{background:#fff;border-radius:14px;padding:6px 16px;display:flex;align-items:center;box-shadow:0 3px 10px rgba(60,40,5,.28);border:2px solid var(--gold-l)}
+.logo-badge img{height:64px;width:auto;display:block}
 .hero .line{width:90px;height:3px;background:var(--gold-l);margin:10px auto 0;border-radius:3px}
 
 .wrap{max-width:1100px;margin:auto;padding:18px}
@@ -105,7 +108,7 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .picker-item input{width:18px;height:18px;accent-color:#b8892b}
 .check-row{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;margin-bottom:14px}
 .check-row input{width:18px;height:18px;accent-color:#b8892b}
-@media(max-width:560px){.stats{grid-template-columns:1fr 1fr}.stat.vat{grid-column:1/-1}.wrap{padding:12px}.hero h1{font-size:26px}}
+@media(max-width:560px){.logo-badge{padding:4px 12px}.logo-badge img{height:48px}.brand{gap:10px}.stats{grid-template-columns:1fr 1fr}.stat.vat{grid-column:1/-1}.wrap{padding:12px}.hero h1{font-size:26px}}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row2 .field{min-width:0}
 input[type=date]{min-width:0;width:100%}
@@ -196,7 +199,10 @@ input[type=date]{min-width:0;width:100%}
 <body>
 
 <div class="hero">
-  <h1>شركة غسان القابضة</h1>
+  <div class="brand">
+    <span class="logo-badge"><img src="logo.png" alt="Ghassan Holding" width="861" height="479"></span>
+    <h1>شركة غسان القابضة</h1>
+  </div>
   <p>أرشيف الفواتير والمرفقات</p>
   <div class="line"></div>
 </div>
