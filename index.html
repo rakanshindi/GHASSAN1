@@ -593,7 +593,7 @@ let editingId = null;
 let editingEmpOld = null;
 
 const $ = id => document.getElementById(id);
-const money = n => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
+const money = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
 const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" }[m]));
 const localDate = () => new Date().toLocaleDateString("en-CA");
 const CODE_RE = /^[A-Za-z0-9_-]+$/;
