@@ -310,6 +310,7 @@ input[type=date]{min-width:0;width:100%}
         <option value="yes">✅ فواتير الضريبة فقط</option>
         <option value="no">🚫 فواتير بدون ضريبة</option>
       </select>
+      <button class="btn secondary sm" id="dupBtn" style="display:none">🔎 المكرر</button>
       <select id="sortSelect" class="select-input">
         <option value="added_desc">⏱️ آخر إضافة أولاً</option>
         <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
@@ -608,6 +609,7 @@ let selfUnsub = null;
 let myEmpName = "";
 let myEmpData = {};
 let changingPin = false;
+let filterDup = false;
 let filterEmp = "all";
 let filterProj = "all";
 let filterVat = "all";
@@ -693,7 +695,8 @@ function applyRole(admin, code) {
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
-  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
+  filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
   listenToAttachments();
@@ -1245,6 +1248,17 @@ const sortList = l => [...l].sort((a, b) => {
     default: return cb - ca;
   }
 });
+$("dupBtn").onclick = function() {
+  filterDup = !filterDup;
+  this.textContent = filterDup ? "✖ إلغاء المكرر" : "🔎 المكرر";
+  if (filterDup) {
+    const key = i => (i.date || "") + "|" + Math.round((Number(i.amount) || 0) * 100);
+    const cnt = {}; attachments.forEach(i => { const k = key(i); cnt[k] = (cnt[k] || 0) + 1; });
+    const n = attachments.filter(i => cnt[key(i)] > 1).length;
+    if (!n) { alert("ما في فواتير مكررة (نفس المبلغ ونفس التاريخ)"); filterDup = false; this.textContent = "🔎 المكرر"; return; }
+  }
+  renderTable();
+};
 $("sortSelect").onchange = function() { sortMode = this.value; renderTable(); };
 
 function getFiltered() {
@@ -1256,6 +1270,13 @@ function getFiltered() {
   }
   if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
   if (isAdmin && filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
+  if (isAdmin && filterDup) {
+    const key = i => (i.date || "") + "|" + Math.round((Number(i.amount) || 0) * 100);
+    const cnt = {}; attachments.forEach(i => { const k = key(i); cnt[k] = (cnt[k] || 0) + 1; });
+    list = list.filter(i => cnt[key(i)] > 1).sort((a, b) => key(a).localeCompare(key(b)) || (a.createdAt || 0) - (b.createdAt || 0));
+    const q2 = $("searchInput").value.trim().toLowerCase();
+    return q2 ? list.filter(i => String(i.target || "").toLowerCase().includes(q2) || String(i.note || "").toLowerCase().includes(q2)) : list;
+  }
   const q = $("searchInput").value.trim().toLowerCase();
   if (!q) return sortList(list);
   return sortList(list.filter(item =>
@@ -1411,6 +1432,7 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 
 /* ---------- تنبيه الفاتورة المكررة (نفس المبلغ ونفس التاريخ) ---------- */
 function confirmIfDuplicate(date, amount, excludeId) {
+  if (!isAdmin) return true; // التنبيه للمدير فقط
   const cents = Math.round(amount * 100);
   const dups = attachments.filter(a => a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
   if (!dups.length) return true;
