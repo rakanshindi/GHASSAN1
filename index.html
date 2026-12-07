@@ -592,7 +592,8 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestore = getFirestore(app);
 
-let attachments = [];
+let attachments = [];      // الفواتير المعروضة (للموظف: فواتيره فقط)
+let allAttachments = [];   // كل الفواتير (مخفية عن الموظف، تُستخدم لكشف التكرار فقط)
 let unsubscribe = null;
 let empUnsub = null;
 let selectedBlob = null;
@@ -641,7 +642,7 @@ function shares(item) {
   return t.map((name, i) => ({ name, amount: a[i] }));
 }
 function effAmount(item) {
-  if (isAdmin && filterProj !== "all") {
+  if (filterProj !== "all") {
     const sx = shares(item).find(x => x.name === filterProj);
     return sx ? sx.amount : 0;
   }
@@ -693,7 +694,8 @@ function applyRole(admin, code) {
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
-  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["projFilter", "vatFilter"].forEach(id => $(id).style.display = "");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
   listenToAttachments();
@@ -726,7 +728,7 @@ onAuthStateChanged(auth, async user => {
   if (loggingIn) return;
   if (!user) {
     stopListeners();
-    attachments = [];
+    attachments = []; allAttachments = [];
     showLogin();
     return;
   }
@@ -873,7 +875,10 @@ function renderEmployees() {
 }
 
 function updateFilters() {
-  if (!isAdmin) return;
+  if (isAdmin) updateEmpFilter();
+  updateProjFilter();
+}
+function updateEmpFilter() {
   const opts = {};
   Object.keys(employeesMap).forEach(c => opts[c] = `${employeesMap[c] || c} (${c})`);
   attachments.forEach(a => {
@@ -886,6 +891,8 @@ function updateFilters() {
     codes.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(opts[c])}</option>`).join("") +
     `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
   $("empFilter").value = filterEmp;
+}
+function updateProjFilter() {
 
   const names = [...new Set([...Object.values(projectsMap), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
   if (filterProj !== "all" && !names.includes(filterProj)) filterProj = "all";
@@ -1221,16 +1228,20 @@ $("editAmount").addEventListener("input", () => { splitMan.edit = {}; renderSpli
 });
 
 /* ---------- قراءة الفواتير ---------- */
-function listenToAttachments() {
+function listenToAttachments(ownOnly) {
   if (unsubscribe) unsubscribe();
   const base = collection(firestore, "invoice_attachments");
-  const q = isAdmin ? base : query(base, where("empCode", "==", empCode));
+  // الجميع يقرأ كل الفواتير (الموظف لا يراها في القائمة؛ تُستخدم لكشف التكرار فقط).
+  // إذا منعت قواعد Firebase ذلك، نرجع لقراءة فواتير الموظف فقط.
+  const q = (isAdmin || !ownOnly) ? base : query(base, where("empCode", "==", empCode));
   unsubscribe = onSnapshot(q, snapshot => {
-    attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    allAttachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    attachments = isAdmin ? allAttachments.slice() : allAttachments.filter(a => a.empCode === empCode);
     attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     updateFilters();
     renderTable();
   }, err => {
+    if (!isAdmin && !ownOnly) { console.warn("fallback to own invoices only:", err.message); listenToAttachments(true); return; }
     $("attachmentsBody").innerHTML =
       `<tr><td colspan="6"><div class="empty">تعذر تحميل البيانات: ${escapeHTML(err.message)}</div></td></tr>`;
   });
@@ -1254,8 +1265,8 @@ function getFiltered() {
       ? (!i.empCode || i.empCode === "admin")
       : i.empCode === filterEmp);
   }
-  if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
-  if (isAdmin && filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
+  if (filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
+  if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
   const q = $("searchInput").value.trim().toLowerCase();
   if (!q) return sortList(list);
   return sortList(list.filter(item =>
@@ -1292,7 +1303,7 @@ function renderTable() {
     const tags = sh.filter(x => x.name).map(x =>
       `<span class="tag">${escapeHTML(x.name)}${multi ? " ← " + money(x.amount) : ""}</span>`).join("");
     const shownAmount = effAmount(item);
-    const amountHTML = (isAdmin && filterProj !== "all" && multi)
+    const amountHTML = (filterProj !== "all" && multi)
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
     const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>` : "";
@@ -1412,7 +1423,7 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 /* ---------- تنبيه الفاتورة المكررة (نفس المبلغ ونفس التاريخ) ---------- */
 function confirmIfDuplicate(date, amount, excludeId) {
   const cents = Math.round(amount * 100);
-  const dups = attachments.filter(a => a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
+  const dups = allAttachments.filter(a => a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
   if (!dups.length) return true;
   const lines = dups.slice(0, 3).map(a => "• " + (a.target || "-") + (a.empName ? " — أضافها: " + a.empName : "") + (a.note ? " — " + a.note : "")).join("\n");
   const more = dups.length > 3 ? "\n(و " + (dups.length - 3) + " غيرها)" : "";
