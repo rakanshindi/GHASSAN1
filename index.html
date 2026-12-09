@@ -1710,14 +1710,15 @@ $("vatExportBtn").onclick = async function() {
       netT += net; vatT += v; grossT += gross;
       const o = ocrOf(a);
       const vno = (o && o.vatNo) || "", seller = (o && o.seller) || "";
-      const needCheck = !vno;
-      const row = ws.addRow(["", a.date || "", seller, vno, net, v, gross]);
+      const needCheck = !vno || (o && o.review === true);
+      const row = ws.addRow([(o && o.invoiceNo) || "", a.date || "", seller, vno, net, v, gross]);
       row.height = 24;
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
         c.border = border;
         c.font = { name: "Arial", size: 11, color: { argb: INK } };
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
+        if (col === 1) c.numFmt = "@";
         if (col === 4 && needCheck) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF176" } };
         if (col === 4) c.numFmt = "@";
         if (col >= 5) c.numFmt = "#,##0.00";
