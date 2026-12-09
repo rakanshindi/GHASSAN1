@@ -599,6 +599,7 @@ let attachments = [];
 let unsubscribe = null;
 let empUnsub = null;
 let selectedBlob = null;
+let pendingQR = null; // قراءة باركود الصورة الأصلية (تشتغل بالخلفية)
 let previewUrl = null;
 let isAdmin = false;
 let empCode = null;
@@ -1360,7 +1361,7 @@ const fileGallery = $("fileGallery");
 
 function clearPreview() {
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-  selectedBlob = null;
+  selectedBlob = null; pendingQR = null;
   $("previewImg").src = "";
   $("previewBox").style.display = "none";
   $("photoActions").style.display = "grid";
@@ -1412,6 +1413,7 @@ async function onFileChosen() {
   const file = this.files[0];
   if (!file) return;
   try {
+    pendingQR = readQRFromFile(file);
     const blob = await compressImage(file);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     selectedBlob = blob;
@@ -1472,13 +1474,23 @@ $("saveAttachmentBtn").onclick = async function() {
       code = empCode; name = myEmpName;
       try { const es = await getDoc(doc(firestore, "employees", empCode)); if (es.exists()) name = es.data().name || name; } catch (_) {}
     }
-    await addDoc(collection(firestore, "invoice_attachments"), {
+    const rec = {
       date, targets, splits, target: targets.join(" + "), amount, vat: vatChoice === "yes", note, imageUrl,
       createdAt: Date.now(),
       empCode: code,
       empName: name,
       createdBy: auth.currentUser.uid
-    });
+    };
+    let qr = null;
+    if (pendingQR) { try { qr = await Promise.race([pendingQR, new Promise(r => setTimeout(() => r(null), 6000))]); } catch (_) {} }
+    if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
+    try { await addDoc(collection(firestore, "invoice_attachments"), rec); }
+    catch (e) {
+      if (!rec.ocr) throw e;
+      delete rec.ocr; // لو قواعد Firebase ما تسمح بالحقل الجديد، نحفظ الفاتورة بدونه
+      await addDoc(collection(firestore, "invoice_attachments"), rec);
+    }
+    pendingQR = null;
     closeAddModal();
     resetAddForm();
   } catch (e) {
@@ -1580,19 +1592,8 @@ $("confirmDelBtn").onclick = async function() {
   finally { btn.disabled = false; btn.textContent = "نعم، احذف الفاتورة"; }
 };
 
-/* ---------- قراءة الرقم الضريبي واسم البائع من صورة الفاتورة (مرة وحدة وتنحفظ) ---------- */
-function vatCandidates(text) {
-  const t = toLatinDigits(text);
-  const out = [];
-  (t.match(/\d[\d \-]{13,30}\d/g) || []).forEach(run => {
-    const d = run.replace(/[ \-]/g, "");
-    for (let i = 0; i + 15 <= d.length; i++) {
-      const c = d.substr(i, 15);
-      if (c[0] === "3" && c[14] === "3" && !out.includes(c)) out.push(c);
-    }
-  });
-  return out;
-}
+/* ---------- قراءة الرقم الضريبي واسم البائع من باركود الفاتورة (من الصورة الأصلية وقت الرفع) ---------- */
+const OWN_VAT = "312380477700003"; // الرقم الضريبي لشركة غسان: لا يُكتب أبداً كرقم للبائع
 function parseZatcaQR(data) {
   try {
     const bin = atob(String(data).trim());
@@ -1607,61 +1608,49 @@ function parseZatcaQR(data) {
       i += 2 + len;
     }
     const vatNo = toLatinDigits(tags[2] || "").replace(/\D/g, "");
-    if (vatNo.length === 15) return { seller: (tags[1] || "").trim(), vatNo };
+    if (vatNo.length === 15 && vatNo !== OWN_VAT) return { seller: (tags[1] || "").trim(), vatNo };
   } catch (_) {}
   return null;
 }
 function scanQR(img) {
   if (typeof jsQR === "undefined") return null;
   const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
-  // الصورة كاملة، ثم أجزاء مكبّرة عشان الباركود الصغير
-  const regions = [[0, 0, W, H, 1]];
-  const hw = Math.ceil(W * 0.6), hh = Math.ceil(H * 0.6);
-  [[0, 0], [W - hw, 0], [0, H - hh], [W - hw, H - hh]].forEach(([x, y]) => regions.push([x, y, hw, hh, 2]));
   const cv = document.createElement("canvas");
   const ctx = cv.getContext("2d", { willReadFrequently: true });
-  for (const [x, y, w, h, sc] of regions) {
-    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+  const tryRegion = (x, y, w, h, outW) => {
+    const sc = Math.min(1.5, outW / w);
+    cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
     ctx.drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
     const d = ctx.getImageData(0, 0, cv.width, cv.height);
     const r = jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
-    if (r && r.data) return r.data;
+    return r && r.data ? r.data : null;
+  };
+  // الصورة كاملة، ثم أجزاء متداخلة بدقة أعلى عشان الباركود الصغير
+  let r = tryRegion(0, 0, W, H, Math.min(W, 1600));
+  if (r) return r;
+  for (const n of [2, 3]) {
+    const w = Math.ceil(W / n * 1.4), h = Math.ceil(H / n * 1.4);
+    for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
+      const x = Math.min(W - w, Math.max(0, Math.round(gx * W / n - (w - W / n) / 2)));
+      const y = Math.min(H - h, Math.max(0, Math.round(gy * H / n - (h - H / n) / 2)));
+      r = tryRegion(Math.max(0, x), Math.max(0, y), Math.min(w, W), Math.min(h, H), 1400);
+      if (r) return r;
+    }
   }
   return null;
 }
-let ocrWorkerP = null;
-function getOcrWorker() {
-  if (!ocrWorkerP) ocrWorkerP = new Promise((res, rej) => {
-    const go = () => Tesseract.createWorker("eng").then(res, rej);
-    if (typeof Tesseract !== "undefined") return go();
-    const sc = document.createElement("script");
-    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    sc.onload = go; sc.onerror = rej;
-    document.head.appendChild(sc);
-  }).catch(e => { ocrWorkerP = null; throw e; });
-  return ocrWorkerP;
-}
-async function readInvoiceImage(item) {
-  let img;
-  try { img = await loadImg(item.imageUrl); } catch (_) { return { vatNo: "", seller: "", src: "err", multi: false }; }
-  const qr = scanQR(img);
-  if (qr) {
-    const z = parseZatcaQR(qr);
-    if (z) return { vatNo: z.vatNo, seller: z.seller, src: "qr", multi: false };
-    const c = vatCandidates(qr);
-    if (c.length === 1) return { vatNo: c[0], seller: "", src: "qr", multi: false };
-  }
+async function readQRFromFile(file) {
+  const url = URL.createObjectURL(file);
   try {
-    const w = await getOcrWorker();
-    const { data } = await w.recognize(img);
-    const c = vatCandidates(data && data.text);
-    return { vatNo: c[0] || "", seller: "", src: "ocr", multi: c.length > 1 };
-  } catch (e) {
-    console.warn("OCR", e);
-    return { vatNo: "", seller: "", src: "err", multi: false };
-  }
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const data = scanQR(img);
+    return data ? parseZatcaQR(data) : null;
+  } catch (_) { return null; }
+  finally { URL.revokeObjectURL(url); }
 }
 const ocrKey = item => String((item.imageUrl || "").length);
+// النتيجة المعتمدة: من الباركود وقت الرفع أو المُدخلة يدوياً، وبشرط إن الصورة ما تغيّرت
+const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a.ocr.key === ocrKey(a) && a.ocr.vatNo !== OWN_VAT) ? a.ocr : null;
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
 $("vatExportBtn").onclick = async function() {
@@ -1673,23 +1662,7 @@ $("vatExportBtn").onclick = async function() {
 
   const btn = this;
   btn.disabled = true;
-  const btnLbl = btn.querySelector("span:last-child");
-  const oldLbl = btnLbl.textContent;
   try {
-    // قراءة الصور اللي ما انقرت قبل (أو تغيّرت صورتها)
-    const todo = list.filter(a => a.imageUrl && !(a.ocr && a.ocr.key === ocrKey(a)));
-    const fresh = {};
-    for (let k = 0; k < todo.length; k++) {
-      const a = todo[k];
-      btnLbl.textContent = `قراءة ${k + 1} من ${todo.length}`;
-      const r = await readInvoiceImage(a);
-      if (r.src === "err") continue;
-      const ocr = { key: ocrKey(a), vatNo: r.vatNo, seller: r.seller, src: r.src, multi: r.multi };
-      fresh[a.id] = ocr;
-      try { await updateDoc(doc(firestore, "invoice_attachments", a.id), { ocr }); } catch (e) { console.warn("save ocr", e); }
-    }
-    btnLbl.textContent = "جاري التصدير...";
-    const ocrOf = a => fresh[a.id] || (a.ocr && a.ocr.key === ocrKey(a) ? a.ocr : null);
 
     const GOLD = "FFB8892B", GOLD_D = "FF8A6414", CREAM = "FFFBF5E6", CREAM2 = "FFF3E9CF", INK = "FF3A2E17";
     const center = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -1737,7 +1710,7 @@ $("vatExportBtn").onclick = async function() {
       netT += net; vatT += v; grossT += gross;
       const o = ocrOf(a);
       const vno = (o && o.vatNo) || "", seller = (o && o.seller) || "";
-      const needCheck = !vno || (o && o.multi);
+      const needCheck = !vno;
       const row = ws.addRow(["", a.date || "", seller, vno, net, v, gross]);
       row.height = 24;
       row.eachCell({ includeEmpty: true }, (c, col) => {
@@ -1780,7 +1753,6 @@ $("vatExportBtn").onclick = async function() {
     alert("حدث خطأ أثناء التصدير: " + e.message);
   } finally {
     btn.disabled = false;
-    btnLbl.textContent = oldLbl;
   }
 };
 
