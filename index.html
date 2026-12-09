@@ -36,7 +36,7 @@ body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system
 .top-right,.top-left{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .top-right{flex:1 1 100%}
 .top-right .mini{margin-inline-start:auto;display:flex;gap:6px}
-.tiles{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tiles{flex:1 1 100%;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .tile{display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;min-height:62px;font-size:12px;line-height:1.25;text-align:center;border-radius:12px}
 .tile[style*="display:none"],.tile[style*="display: none"]{display:none !important}
 .tile .ti{font-size:20px;line-height:1}
@@ -288,6 +288,7 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn blue tile" id="projManageBtn" style="display:none"><span class="ti">🏗️</span><span>المشاريع</span></button>
       <button class="btn blue tile" id="empManageBtn" style="display:none"><span class="ti">👥</span><span>الموظفون</span></button>
       <button class="btn secondary tile" id="exportBtn" style="display:none" title="تصدير Excel"><span class="ti">📊</span><span>تصدير Excel</span></button>
+      <button class="btn secondary tile" id="vatExportBtn" style="display:none" title="إكسل الضريبة"><span class="ti">🧾</span><span>إكسل الضريبة</span></button>
       <button class="btn secondary tile" id="pdfBtn" style="display:none" title="صور الفواتير PDF"><span class="ti">📄</span><span>صور PDF</span></button>
     </div>
   </div>
@@ -695,7 +696,7 @@ function applyRole(admin, code) {
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
-  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "vatExportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
   filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
@@ -1576,6 +1577,105 @@ $("confirmDelBtn").onclick = async function() {
   try { await deleteDoc(doc(firestore, "invoice_attachments", id)); closeDelModal(); }
   catch (e) { alert("حدث خطأ أثناء الحذف: " + e.message); }
   finally { btn.disabled = false; btn.textContent = "نعم، احذف الفاتورة"; }
+};
+
+/* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
+$("vatExportBtn").onclick = async function() {
+  if (!isAdmin) return;
+  if (typeof ExcelJS === "undefined") { alert("تعذر تحميل مكتبة Excel، تأكد من الاتصال بالإنترنت."); return; }
+  const list = getFiltered().filter(a => a.vat === true)
+    .sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")));
+  if (!list.length) { alert("لا توجد فواتير ضريبة لتصديرها"); return; }
+
+  const btn = this;
+  btn.disabled = true;
+  try {
+    const GOLD = "FFB8892B", GOLD_D = "FF8A6414", CREAM = "FFFBF5E6", CREAM2 = "FFF3E9CF", INK = "FF3A2E17";
+    const center = { horizontal: "center", vertical: "middle", wrapText: true };
+    const thin = { style: "thin", color: { argb: "FFD9C48A" } };
+    const border = { top: thin, left: thin, bottom: thin, right: thin };
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "شركة غسان القابضة";
+    const ws = wb.addWorksheet("الضريبة", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 16 }, { width: 14 }, { width: 30 }, { width: 22 }, { width: 18 }, { width: 16 }, { width: 18 }];
+
+    ws.mergeCells("A1:G1");
+    const t = ws.getCell("A1");
+    t.value = "شركة غسان القابضة";
+    t.font = { name: "Arial", size: 20, bold: true, color: { argb: "FFFFFFFF" } };
+    t.alignment = center;
+    t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD_D } };
+    ws.getRow(1).height = 38;
+
+    ws.mergeCells("A2:G2");
+    const s = ws.getCell("A2");
+    s.value = `كشف فواتير الضريبة (15%)  |  بتاريخ ${localDate()}`;
+    s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
+    s.alignment = center;
+    s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
+    ws.getRow(2).height = 26;
+
+    const headers = ["رقم الفاتورة", "التاريخ", "اسم البائع", "الرقم الضريبي للبائع", "المبلغ بدون ضريبة", "الضريبة", "الإجمالي"];
+    const hr = ws.getRow(3);
+    headers.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h;
+      c.font = { name: "Arial", size: 12, bold: true, color: { argb: "FFFFFFFF" } };
+      c.alignment = center;
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD } };
+      c.border = border;
+    });
+    hr.height = 28;
+
+    let netT = 0, vatT = 0, grossT = 0;
+    list.forEach((a, idx) => {
+      const gross = r2(Number(a.amount) || 0);
+      const v = vatPart(gross);
+      const net = r2(gross - v);
+      netT += net; vatT += v; grossT += gross;
+      const row = ws.addRow(["", a.date || "", "", "", net, v, gross]);
+      row.height = 24;
+      row.eachCell({ includeEmpty: true }, (c, col) => {
+        c.alignment = center;
+        c.border = border;
+        c.font = { name: "Arial", size: 11, color: { argb: INK } };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
+        if (col === 4) c.numFmt = "@";
+        if (col >= 5) c.numFmt = "#,##0.00";
+        if (col === 6) c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF15803D" } };
+        if (col === 7) c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } };
+      });
+    });
+
+    const tr = ws.addRow([`الإجمالي (عدد الفواتير: ${list.length})`, "", "", "", r2(netT), r2(vatT), r2(grossT)]);
+    ws.mergeCells(`A${tr.number}:D${tr.number}`);
+    tr.height = 30;
+    tr.eachCell({ includeEmpty: true }, (c, col) => {
+      c.alignment = center;
+      c.border = border;
+      c.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6C872" } };
+      if (col >= 5) c.numFmt = "#,##0.00";
+    });
+
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `اكسل_الضريبة_${localDate()}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  } catch (e) {
+    console.error(e);
+    alert("حدث خطأ أثناء التصدير: " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 /* ---------- تصدير Excel منسّق ---------- */
