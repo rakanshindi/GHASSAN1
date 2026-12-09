@@ -71,6 +71,12 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .vat-info div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 .vat-info b{font-weight:800}.vat-info b.v{color:#15803d}
 .vat-tag{color:#15803d;font-weight:700;font-size:12px}
+.autofill{background:#e8f6ee !important;border-color:#15803d !important}
+.vat-radio.autofill{border-radius:10px;padding:2px}
+.qr-status{margin-top:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:700}
+.qr-status.ok{background:#e8f6ee;border:1px solid #9fd3b4;color:#14532d}
+.qr-status.wait{background:#fffdf7;border:1px solid var(--line);color:#6b5a2e}
+.qr-status.no{background:#fff4e5;border:1px solid #f3c98b;color:#8a4b0f}
 
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:15px}
 .search-input,.select-input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:14px;background:#fffdf7;font-family:inherit;color:var(--ink)}
@@ -346,6 +352,23 @@ input[type=date]{min-width:0;width:100%}
     </div>
 
     <div class="field">
+      <label>إرفاق صورة الفاتورة *</label>
+      <div class="photo-actions" id="photoActions">
+        <button type="button" class="btn secondary" id="cameraBtn"><span class="ico">📷</span>تصوير بالكاميرا</button>
+        <button type="button" class="btn secondary" id="galleryBtn"><span class="ico">🖼️</span>اختيار من الألبوم</button>
+      </div>
+      <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
+      <input type="file" id="fileGallery" accept="image/*" hidden>
+      <div class="qr-status" id="qrStatus" style="display:none"></div>
+      <div class="preview-box" id="previewBox">
+        <img id="previewImg" src="" alt="معاينة الفاتورة">
+        <div style="margin-top:6px">
+          <button type="button" class="btn secondary sm" id="changePhotoBtn">تغيير الصورة</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
       <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
       <div class="picker" id="addPicker">
         <div class="chips"></div>
@@ -380,21 +403,6 @@ input[type=date]{min-width:0;width:100%}
       <textarea id="attNote" rows="2" placeholder="تفاصيل الفاتورة أو اسم المورد..."></textarea>
     </div>
 
-    <div class="field">
-      <label>إرفاق صورة الفاتورة *</label>
-      <div class="photo-actions" id="photoActions">
-        <button type="button" class="btn secondary" id="cameraBtn"><span class="ico">📷</span>تصوير بالكاميرا</button>
-        <button type="button" class="btn secondary" id="galleryBtn"><span class="ico">🖼️</span>اختيار من الألبوم</button>
-      </div>
-      <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
-      <input type="file" id="fileGallery" accept="image/*" hidden>
-      <div class="preview-box" id="previewBox">
-        <img id="previewImg" src="" alt="معاينة الفاتورة">
-        <div style="margin-top:6px">
-          <button type="button" class="btn secondary sm" id="changePhotoBtn">تغيير الصورة</button>
-        </div>
-      </div>
-    </div>
 
     <div class="modal-footer">
       <button class="btn green" id="saveAttachmentBtn" style="flex:1">حفظ المرفق</button>
@@ -1362,6 +1370,7 @@ const fileGallery = $("fileGallery");
 function clearPreview() {
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
   selectedBlob = null; pendingQR = null;
+  setQrStatus(null); clearAutofill();
   $("previewImg").src = "";
   $("previewBox").style.display = "none";
   $("photoActions").style.display = "grid";
@@ -1414,6 +1423,7 @@ async function onFileChosen() {
   if (!file) return;
   try {
     pendingQR = readQRFromFile(file);
+    autofillFromQR(pendingQR);
     const blob = await compressImage(file);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     selectedBlob = blob;
@@ -1608,7 +1618,11 @@ function parseZatcaQR(data) {
       i += 2 + len;
     }
     const vatNo = toLatinDigits(tags[2] || "").replace(/\D/g, "");
-    if (vatNo.length === 15 && vatNo !== OWN_VAT) return { seller: (tags[1] || "").trim(), vatNo };
+    if (vatNo.length === 15 && vatNo !== OWN_VAT) return {
+      seller: (tags[1] || "").trim(), vatNo, time: (tags[3] || "").trim(),
+      total: Number(toLatinDigits(tags[4] || "").replace(/[^\d.]/g, "")) || 0,
+      vatAmt: Number(toLatinDigits(tags[5] || "").replace(/[^\d.]/g, "")) || 0
+    };
   } catch (_) {}
   return null;
 }
@@ -1651,6 +1665,50 @@ async function readQRFromFile(file) {
 const ocrKey = item => String((item.imageUrl || "").length);
 // النتيجة المعتمدة: من الباركود وقت الرفع أو المُدخلة يدوياً، وبشرط إن الصورة ما تغيّرت
 const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a.ocr.key === ocrKey(a) && a.ocr.vatNo !== OWN_VAT) ? a.ocr : null;
+function qrDate(t) {
+  t = toLatinDigits(t || "");
+  let m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if (m) {
+    if (/Z$|[+-]\d{2}:?\d{2}$/.test(t)) { const d = new Date(t); if (!isNaN(d)) return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  }
+  m = t.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  return "";
+}
+function clearAutofill() {
+  ["attDate", "attAmount", "attNote"].forEach(id => $(id).classList.remove("autofill"));
+  document.querySelector("#addModal .vat-radio").classList.remove("autofill");
+}
+function setQrStatus(kind, html) {
+  const el = $("qrStatus");
+  if (!kind) { el.style.display = "none"; el.innerHTML = ""; return; }
+  el.className = "qr-status " + kind; el.innerHTML = html; el.style.display = "block";
+}
+// تعبئة نافذة الإرفاق من باركود الفاتورة (المشروع يبقى للمستخدم)
+async function autofillFromQR(p) {
+  setQrStatus("wait", "⏳ جاري قراءة الباركود...");
+  let qr = null;
+  try { qr = await p; } catch (_) {}
+  if (p !== pendingQR) return; // تغيّرت الصورة
+  if (!qr) { setQrStatus("no", "⚠️ ما قدرت أقرأ الباركود. عبّ البيانات يدوي، أو صوّر مرة ثانية وقرّب الكاميرا على الباركود."); return; }
+  clearAutofill();
+  const d = qrDate(qr.time);
+  if (d) { $("attDate").value = d; $("attDate").classList.add("autofill"); }
+  if (qr.total > 0) {
+    $("attAmount").value = String(r2(qr.total));
+    $("attAmount").dispatchEvent(new Event("input"));
+    $("attAmount").classList.add("autofill");
+  }
+  if (qr.total > 0 || qr.vatAmt > 0) {
+    setVatRadios("att", qr.vatAmt > 0 ? "yes" : "no");
+    document.querySelector("#addModal .vat-radio").classList.add("autofill");
+  }
+  if (qr.seller && !$("attNote").value.trim()) { $("attNote").value = qr.seller; $("attNote").classList.add("autofill"); }
+  setQrStatus("ok", "✅ تمت القراءة من الباركود" + (qr.seller ? " — " + escapeHTML(qr.seller) : "") + "<br><small>راجع الخانات الخضراء واختر المشروع، ثم احفظ</small>");
+}
+["attDate", "attAmount", "attNote"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("autofill")));
+document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListener("change", () => document.querySelector("#addModal .vat-radio").classList.remove("autofill")));
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
 $("vatExportBtn").onclick = async function() {
