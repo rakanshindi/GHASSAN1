@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <style>
 :root{
@@ -1579,6 +1580,89 @@ $("confirmDelBtn").onclick = async function() {
   finally { btn.disabled = false; btn.textContent = "نعم، احذف الفاتورة"; }
 };
 
+/* ---------- قراءة الرقم الضريبي واسم البائع من صورة الفاتورة (مرة وحدة وتنحفظ) ---------- */
+function vatCandidates(text) {
+  const t = toLatinDigits(text);
+  const out = [];
+  (t.match(/\d[\d \-]{13,30}\d/g) || []).forEach(run => {
+    const d = run.replace(/[ \-]/g, "");
+    for (let i = 0; i + 15 <= d.length; i++) {
+      const c = d.substr(i, 15);
+      if (c[0] === "3" && c[14] === "3" && !out.includes(c)) out.push(c);
+    }
+  });
+  return out;
+}
+function parseZatcaQR(data) {
+  try {
+    const bin = atob(String(data).trim());
+    const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+    const dec = new TextDecoder("utf-8");
+    const tags = {};
+    let i = 0;
+    while (i + 2 <= bytes.length) {
+      const tag = bytes[i], len = bytes[i + 1];
+      if (i + 2 + len > bytes.length) break;
+      if (tag >= 1 && tag <= 5) tags[tag] = dec.decode(bytes.slice(i + 2, i + 2 + len));
+      i += 2 + len;
+    }
+    const vatNo = toLatinDigits(tags[2] || "").replace(/\D/g, "");
+    if (vatNo.length === 15) return { seller: (tags[1] || "").trim(), vatNo };
+  } catch (_) {}
+  return null;
+}
+function scanQR(img) {
+  if (typeof jsQR === "undefined") return null;
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  // الصورة كاملة، ثم أجزاء مكبّرة عشان الباركود الصغير
+  const regions = [[0, 0, W, H, 1]];
+  const hw = Math.ceil(W * 0.6), hh = Math.ceil(H * 0.6);
+  [[0, 0], [W - hw, 0], [0, H - hh], [W - hw, H - hh]].forEach(([x, y]) => regions.push([x, y, hw, hh, 2]));
+  const cv = document.createElement("canvas");
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  for (const [x, y, w, h, sc] of regions) {
+    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    ctx.drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height);
+    const r = jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
+    if (r && r.data) return r.data;
+  }
+  return null;
+}
+let ocrWorkerP = null;
+function getOcrWorker() {
+  if (!ocrWorkerP) ocrWorkerP = new Promise((res, rej) => {
+    const go = () => Tesseract.createWorker("eng").then(res, rej);
+    if (typeof Tesseract !== "undefined") return go();
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload = go; sc.onerror = rej;
+    document.head.appendChild(sc);
+  }).catch(e => { ocrWorkerP = null; throw e; });
+  return ocrWorkerP;
+}
+async function readInvoiceImage(item) {
+  let img;
+  try { img = await loadImg(item.imageUrl); } catch (_) { return { vatNo: "", seller: "", src: "err", multi: false }; }
+  const qr = scanQR(img);
+  if (qr) {
+    const z = parseZatcaQR(qr);
+    if (z) return { vatNo: z.vatNo, seller: z.seller, src: "qr", multi: false };
+    const c = vatCandidates(qr);
+    if (c.length === 1) return { vatNo: c[0], seller: "", src: "qr", multi: false };
+  }
+  try {
+    const w = await getOcrWorker();
+    const { data } = await w.recognize(img);
+    const c = vatCandidates(data && data.text);
+    return { vatNo: c[0] || "", seller: "", src: "ocr", multi: c.length > 1 };
+  } catch (e) {
+    console.warn("OCR", e);
+    return { vatNo: "", seller: "", src: "err", multi: false };
+  }
+}
+const ocrKey = item => String((item.imageUrl || "").length);
+
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
 $("vatExportBtn").onclick = async function() {
   if (!isAdmin) return;
@@ -1589,7 +1673,24 @@ $("vatExportBtn").onclick = async function() {
 
   const btn = this;
   btn.disabled = true;
+  const btnLbl = btn.querySelector("span:last-child");
+  const oldLbl = btnLbl.textContent;
   try {
+    // قراءة الصور اللي ما انقرت قبل (أو تغيّرت صورتها)
+    const todo = list.filter(a => a.imageUrl && !(a.ocr && a.ocr.key === ocrKey(a)));
+    const fresh = {};
+    for (let k = 0; k < todo.length; k++) {
+      const a = todo[k];
+      btnLbl.textContent = `قراءة ${k + 1} من ${todo.length}`;
+      const r = await readInvoiceImage(a);
+      if (r.src === "err") continue;
+      const ocr = { key: ocrKey(a), vatNo: r.vatNo, seller: r.seller, src: r.src, multi: r.multi };
+      fresh[a.id] = ocr;
+      try { await updateDoc(doc(firestore, "invoice_attachments", a.id), { ocr }); } catch (e) { console.warn("save ocr", e); }
+    }
+    btnLbl.textContent = "جاري التصدير...";
+    const ocrOf = a => fresh[a.id] || (a.ocr && a.ocr.key === ocrKey(a) ? a.ocr : null);
+
     const GOLD = "FFB8892B", GOLD_D = "FF8A6414", CREAM = "FFFBF5E6", CREAM2 = "FFF3E9CF", INK = "FF3A2E17";
     const center = { horizontal: "center", vertical: "middle", wrapText: true };
     const thin = { style: "thin", color: { argb: "FFD9C48A" } };
@@ -1634,13 +1735,17 @@ $("vatExportBtn").onclick = async function() {
       const v = vatPart(gross);
       const net = r2(gross - v);
       netT += net; vatT += v; grossT += gross;
-      const row = ws.addRow(["", a.date || "", "", "", net, v, gross]);
+      const o = ocrOf(a);
+      const vno = (o && o.vatNo) || "", seller = (o && o.seller) || "";
+      const needCheck = !vno || (o && o.multi);
+      const row = ws.addRow(["", a.date || "", seller, vno, net, v, gross]);
       row.height = 24;
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
         c.border = border;
         c.font = { name: "Arial", size: 11, color: { argb: INK } };
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
+        if (col === 4 && needCheck) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF176" } };
         if (col === 4) c.numFmt = "@";
         if (col >= 5) c.numFmt = "#,##0.00";
         if (col === 6) c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF15803D" } };
@@ -1675,6 +1780,7 @@ $("vatExportBtn").onclick = async function() {
     alert("حدث خطأ أثناء التصدير: " + e.message);
   } finally {
     btn.disabled = false;
+    btnLbl.textContent = oldLbl;
   }
 };
 
