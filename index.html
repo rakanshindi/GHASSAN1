@@ -1617,14 +1617,18 @@ $("saveEditBtn").onclick = async function() {
   if (!confirmIfDuplicate(date, amount, editingId)) return;
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  // التعديل ينطبق على الجدول فوراً، وتأكيد السيرفر يجي بالخلفية بدون ما تعلق النافذة
+  let p;
   try {
-    await updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note });
-    closeEditModal();
+    p = updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note });
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
-  } finally {
     btn.disabled = false; btn.textContent = "حفظ التعديل";
+    return;
   }
+  closeEditModal();
+  btn.disabled = false; btn.textContent = "حفظ التعديل";
+  p.catch(e => alert("لم يُحفظ التعديل على السيرفر: " + e.message));
 };
 
 /* ---------- عرض الصورة ---------- */
