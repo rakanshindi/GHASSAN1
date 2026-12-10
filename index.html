@@ -676,7 +676,7 @@ function shares(item) {
   return t.map((name, i) => ({ name, amount: a[i] }));
 }
 function effAmount(item) {
-  if (isAdmin && filterProj !== "all") {
+  if (filterProj !== "all") {
     const sx = shares(item).find(x => x.name === filterProj);
     return sx ? sx.amount : 0;
   }
@@ -706,7 +706,7 @@ function setVatRadios(k, val) {
   document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => renderVatInfo(k)));
   $(k === "att" ? "attAmount" : "editAmount").addEventListener("input", () => renderVatInfo(k));
 });
-const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || i.empName || i.empCode);
+const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
 
 /* ---------- تسجيل الدخول ---------- */
 function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; }
@@ -729,7 +729,9 @@ function applyRole(admin, code) {
   filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
   updateBadge();
-  ["tilesBox", "empManageBtn", "projManageBtn", "exportBtn", "vatExportBtn", "pdfBtn", "empFilter", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
+  // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
+  ["empManageBtn", "projManageBtn", "empFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "exportBtn", "vatExportBtn", "pdfBtn", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
   filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
@@ -910,6 +912,7 @@ function renderEmployees() {
 }
 
 function updateFilters() {
+  updateProjFilter();
   if (!isAdmin) return;
   const opts = {};
   Object.keys(employeesMap).forEach(c => opts[c] = `${employeesMap[c] || c} (${c})`);
@@ -923,8 +926,10 @@ function updateFilters() {
     codes.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(opts[c])}</option>`).join("") +
     `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
   $("empFilter").value = filterEmp;
-
-  const names = [...new Set([...Object.values(projectsMap), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
+}
+function updateProjFilter() {
+  // المدير يشوف كل المشاريع، والموظف يشوف المشاريع اللي في فواتيره فقط
+  const names = [...new Set([...(isAdmin ? Object.values(projectsMap) : []), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
   if (filterProj !== "all" && !names.includes(filterProj)) filterProj = "all";
   $("projFilter").innerHTML =
     `<option value="all">🏗️ كل المشاريع</option>` +
@@ -1346,10 +1351,10 @@ function getFiltered() {
       ? (!i.empCode || i.empCode === "admin")
       : i.empCode === filterEmp);
   }
-  if (isAdmin && filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
-  if (isAdmin && filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
+  if (filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
+  if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
   list = filterByAdded(list);
-  if (isAdmin && filterDup) {
+  if (filterDup) {
     const key = i => (i.date || "") + "|" + Math.round((Number(i.amount) || 0) * 100);
     const cnt = {}; attachments.forEach(i => { const k = key(i); cnt[k] = (cnt[k] || 0) + 1; });
     list = list.filter(i => cnt[key(i)] > 1).sort((a, b) => key(a).localeCompare(key(b)) || (a.createdAt || 0) - (b.createdAt || 0));
@@ -1392,7 +1397,7 @@ function renderTable() {
     const tags = sh.filter(x => x.name).map(x =>
       `<span class="tag">${escapeHTML(x.name)}${multi ? " ← " + money(x.amount) : ""}</span>`).join("");
     const shownAmount = effAmount(item);
-    const amountHTML = (isAdmin && filterProj !== "all" && multi)
+    const amountHTML = (filterProj !== "all" && multi)
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
     const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>` : "";
@@ -1861,7 +1866,6 @@ document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListene
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
 $("vatExportBtn").onclick = async function() {
-  if (!isAdmin) return;
   if (typeof ExcelJS === "undefined") { alert("تعذر تحميل مكتبة Excel، تأكد من الاتصال بالإنترنت."); return; }
   const list = getFiltered().filter(a => a.vat === true)
     .sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")));
@@ -1966,7 +1970,6 @@ $("vatExportBtn").onclick = async function() {
 
 /* ---------- تصدير Excel منسّق ---------- */
 $("exportBtn").onclick = async function() {
-  if (!isAdmin) return;
   const list = getFiltered();
   if (!list.length) { alert("لا توجد بيانات لتصديرها"); return; }
   if (typeof ExcelJS === "undefined") { alert("تعذر تحميل مكتبة Excel، تأكد من الاتصال بالإنترنت."); return; }
@@ -1992,7 +1995,8 @@ $("exportBtn").onclick = async function() {
     t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD_D } };
     ws.getRow(1).height = 38;
 
-    const empPart = filterEmp === "all" ? "كل الموظفين"
+    const empPart = !isAdmin ? (myEmpName || "فواتيري")
+      : filterEmp === "all" ? "كل الموظفين"
       : filterEmp === "__admin" ? "فواتير المدير / القديمة"
       : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
     const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
@@ -2074,7 +2078,7 @@ $("exportBtn").onclick = async function() {
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `ارشيف_الفواتير_${(filterEmp === "all" && filterProj === "all" && !addLbl) ? "الكل" : filterLabel}_${localDate()}.xlsx`;
+    link.download = `ارشيف_الفواتير_${(isAdmin && filterEmp === "all" && filterProj === "all" && !vatPartLbl && !addLbl) ? "الكل" : filterLabel}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -2154,7 +2158,6 @@ async function downloadInvoicePdf(id) {
 }
 
 $("pdfBtn").onclick = async function() {
-  if (!isAdmin) return;
   const list = getFiltered().filter(i => i.imageUrl);
   if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
   if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
