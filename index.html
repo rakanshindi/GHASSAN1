@@ -823,13 +823,15 @@ function readSeller(k) {
   document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => { renderVatInfo(k); showSellerBox(k); }));
   $(k === "att" ? "attAmount" : "editAmount").addEventListener("input", () => renderVatInfo(k));
 });
-const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
+const ADMIN_NAME = "راكان"; // اسم المدير (الدخول بالإيميل)
+const byName = n => (n === "المدير" ? ADMIN_NAME : n);
+const empLabel = i => (!i.empCode || i.empCode === "admin") ? ADMIN_NAME : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
 
 /* ---------- الاعتماد: الأسماء والحالات ---------- */
 const newPid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const myPid = () => empCode ? (myEmpData.pid || "") : "admin";
 const isMine = i => empCode ? i.empCode === empCode : (!i.empCode || i.empCode === "admin");
-const reqLabel = i => (i.reqPid && peopleMap[i.reqPid]?.name) || i.reqName || "";
+const reqLabel = i => byName((i.reqPid && peopleMap[i.reqPid]?.name) || i.reqName || "");
 const STATUS_TXT = { pending: "⏳ بانتظار الاعتماد", approved: "✅ معتمدة", rejected: "❌ مرفوضة" };
 const statusTxt = i => STATUS_TXT[i.status] || "";
 const waitingForMe = i => i.status === "pending" && !!myPid() && i.reqPid === myPid();
@@ -839,7 +841,7 @@ function listenToPeople() {
   peopleUnsub = onSnapshot(collection(firestore, "people"), snap => {
     peopleMap = {};
     snap.docs.forEach(d => { peopleMap[d.id] = d.data(); });
-    if (!peopleMap.admin) peopleMap.admin = { name: "المدير", isAdmin: true, active: true };
+    if (!peopleMap.admin) peopleMap.admin = { name: ADMIN_NAME, isAdmin: true, active: true };
     fillReqSelect("att", $("attReq").value);
     if (editingId && $("editModal").classList.contains("open")) fillReqSelect("edit", $("editReq").value);
     if (isAdmin && Object.keys(employeesData).length) syncPeople(true);
@@ -870,7 +872,7 @@ async function syncPeople(fromCacheOk) {
   if (syncing || !isAdmin) return;
   syncing = true;
   try {
-    const want = { admin: { name: "المدير", isAdmin: true } };
+    const want = { admin: { name: ADMIN_NAME, isAdmin: true } };
     for (const [code, d] of Object.entries(employeesData)) {
       let pid = d.pid;
       if (!pid) {
@@ -921,7 +923,7 @@ function stopListeners() {
 }
 
 function updateBadge() {
-  $("roleBadge").textContent = (isAdmin ? "مدير" : "موظف") + (empCode && myEmpName ? " · " + myEmpName : "");
+  $("roleBadge").textContent = (isAdmin ? "مدير" : "موظف") + (myEmpName ? " · " + myEmpName : "");
 }
 
 function applyRole(admin, code) {
@@ -945,7 +947,7 @@ function applyRole(admin, code) {
 function enterApp(user, code, emp) {
   stopListeners();
   const isEmail = !user.isAnonymous;
-  myEmpName = isEmail ? "المدير" : (emp?.name || "");
+  myEmpName = isEmail ? ADMIN_NAME : (emp?.name || "");
   myEmpData = emp || {};
   $("loginScreen").style.display = "none";
   $("app").style.display = "block";
@@ -1670,7 +1672,7 @@ function renderTable() {
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
       : (!isAdmin && !isMine(item)) ? `<br><small style="color:var(--muted)">👤 رفعها: ${escapeHTML(empLabel(item))}</small>` : "";
     const rq = reqLabel(item);
-    const stNote = item.statusNote ? `<span class="st-note${item.status === "approved" ? " ok" : ""}">💬 ${escapeHTML(item.statusNote)}${item.statusBy ? " — " + escapeHTML(item.statusBy) : ""}</span>` : "";
+    const stNote = item.statusNote ? `<span class="st-note${item.status === "approved" ? " ok" : ""}">💬 ${escapeHTML(item.statusNote)}${item.statusBy ? " — " + escapeHTML(byName(item.statusBy)) : ""}</span>` : "";
     const lastRej = item.status === "pending" && item.lastRejectNote ? `<span class="st-note">↩️ أعيد إرسالها بعد الرفض: ${escapeHTML(item.lastRejectNote)}</span>` : "";
     const apvHTML = (rq ? `<span class="req-line">🙋 طلبها: ${escapeHTML(rq)}</span>` : "") +
       (item.status ? `<span class="st ${escapeHTML(item.status)}">${statusTxt(item)}</span>` : "") + stNote + lastRej;
@@ -1950,7 +1952,7 @@ function confirmIfDuplicate(date, amount, excludeId) {
   const cents = Math.round(amount * 100);
   const dups = attachments.filter(a => (isAdmin || isMine(a)) && a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
   if (!dups.length) return true;
-  const lines = dups.slice(0, 3).map(a => "• " + (a.target || "-") + (a.empName ? " — أضافها: " + a.empName : "") + (a.note ? " — " + a.note : "")).join("\n");
+  const lines = dups.slice(0, 3).map(a => "• " + (a.target || "-") + (a.empName ? " — أضافها: " + byName(a.empName) : "") + (a.note ? " — " + a.note : "")).join("\n");
   const more = dups.length > 3 ? "\n(و " + (dups.length - 3) + " غيرها)" : "";
   return confirm("⚠️ تنبيه: احتمال الفاتورة مكررة\nيوجد " + (dups.length > 1 ? dups.length + " فواتير" : "فاتورة") + " بنفس المبلغ (" + money(amount) + ") ونفس التاريخ (" + date + "):\n" + lines + more + "\n\nموافق = احفظها رغم ذلك\nإلغاء = أوقف الحفظ");
 }
@@ -1994,7 +1996,7 @@ $("saveAttachmentBtn").onclick = async function() {
   try {
     const imageUrl = await blobToDataURL(selectedBlob);
     if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
-    let code = "admin", name = "المدير";
+    let code = "admin", name = ADMIN_NAME;
     if (empCode) {
       code = empCode; name = myEmpName;
       try { const es = await getDoc(doc(firestore, "employees", empCode)); if (es.exists()) name = es.data().name || name; } catch (_) {}
@@ -2061,7 +2063,7 @@ function openEdit(id, mode) {
   $("saveEditBtn").textContent = resend ? "📤 حفظ وإعادة إرسال" : "حفظ التعديل";
   const rb = $("editRejectBox");
   if (resend) {
-    rb.innerHTML = `❌ رفضها ${escapeHTML(item.statusBy || reqLabel(item) || "")}<br>💬 ${escapeHTML(item.statusNote || "-")}`;
+    rb.innerHTML = `❌ رفضها ${escapeHTML(byName(item.statusBy) || reqLabel(item) || "")}<br>💬 ${escapeHTML(item.statusNote || "-")}`;
     rb.style.display = "block";
   } else rb.style.display = "none";
   // تغيير الصورة: للمدراء فقط
@@ -2255,7 +2257,7 @@ async function decide(status) {
   btns.forEach(b => b.disabled = true);
   try {
     await updateDoc(doc(firestore, "invoice_attachments", apvId), {
-      status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || "المدير", statusByPid: myPid()
+      status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || ADMIN_NAME, statusByPid: myPid()
     });
     closeApv();
   } catch (e) {
@@ -2631,7 +2633,7 @@ $("exportBtn").onclick = async function() {
       const a = r.a;
       let note = a.note || "";
       if (r.n > 1) note += (note ? " — " : "") + `حصة من فاتورة بمبلغ ${money2(Number(a.amount) || 0)} مقسّمة على ${r.n} مشاريع`;
-      const apvNote = a.statusNote ? a.statusNote + (a.statusBy ? " — " + a.statusBy : "") : "";
+      const apvNote = a.statusNote ? a.statusNote + (a.statusBy ? " — " + byName(a.statusBy) : "") : "";
       const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note, reqLabel(a), statusTxt(a) ? statusTxt(a).slice(2) : "", apvNote]);
       row.height = Math.max(24, Math.ceil(Math.max(note.length / 36, apvNote.length / 30)) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
