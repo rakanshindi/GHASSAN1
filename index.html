@@ -376,6 +376,7 @@ input[type=date]{min-width:0;width:100%}
       </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
+    <div id="speedStatus" style="display:none;margin:8px 0;padding:8px 12px;border-radius:10px;background:#fbf5e6;border:1px solid #e6d3a3;color:#8a6414;font-weight:700;font-size:13px;text-align:center"></div>
     <div class="table-wrap">
       <table>
         <thead>
@@ -700,7 +701,7 @@ input[type=date]{min-width:0;width:100%}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, updateDoc, writeBatch, query, where } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, updateDoc, writeBatch, query, where, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -714,7 +715,10 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const firestore = getFirestore(app);
+// حفظ نسخة من البيانات في الجهاز: الموقع يفتح فوراً من النسخة المحفوظة، ويجيب من السيرفر الجديد فقط
+let firestore;
+try { firestore = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: 10 * 1024 * 1024 }) }); }
+catch (e) { console.warn("local cache off", e); firestore = getFirestore(app); }
 
 let attachments = [];
 let unsubscribe = null;
@@ -1557,6 +1561,7 @@ function listenToAttachments() {
     unsubscribe = onSnapshot(base, snapshot => {
       attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       show();
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) migrateImages();
     }, fail);
     return;
   }
@@ -1650,7 +1655,7 @@ function renderTable() {
   }
 
   tbody.innerHTML = filtered.map(item => {
-    const url = escapeHTML(item.imageUrl || "");
+    const url = escapeHTML(thumbOf(item));
     const title = escapeHTML(itemTargets(item).join(" + "));
     const sh = shares(item);
     const multi = sh.length > 1;
@@ -1677,14 +1682,15 @@ function renderTable() {
       <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
       <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
       <td data-label="الملاحظة"><span class="val">${escapeHTML(item.note || "-")}${apvHTML ? `<span class="apv-wrap">${apvHTML}</span>` : ""}</span></td>
-      <td data-label="الصورة">${item.imageUrl
-        ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
+      <td data-label="الصورة">${hasImage(item)
+        ? (url ? `<img class="thumb" src="${url}" loading="lazy" decoding="async" alt="فاتورة" data-act="view" data-id="${escapeHTML(item.id)}" data-title="${title}">`
+               : `<button class="btn secondary sm" data-act="view" data-id="${escapeHTML(item.id)}" data-title="${title}">🖼️ عرض</button>`)
         : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
       <td class="actions">
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
           ${canDecide ? `<button class="btn green sm" data-act="decide" data-id="${escapeHTML(item.id)}">📝 اعتماد / رفض</button>` : ""}
           ${canResend ? `<button class="btn blue sm" data-act="resend" data-id="${escapeHTML(item.id)}">✏️ تعديل وإعادة إرسال</button>` : ""}
-          ${item.imageUrl ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
+          ${hasImage(item) ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
@@ -1699,7 +1705,7 @@ $("attachmentsBody").addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
   const act = el.dataset.act;
-  if (act === "view") openImageViewer(el.dataset.url, el.dataset.title);
+  if (act === "view") viewInvoiceImage(el.dataset.id, el.dataset.title);
   if (act === "pdf") downloadInvoicePdf(el.dataset.id);
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
   if (act === "resend") openEdit(el.dataset.id, "resend");
@@ -1868,6 +1874,76 @@ const blobToDataURL = blob => new Promise((res, rej) => {
   r.readAsDataURL(blob);
 });
 
+/* ---------- تسريع الموقع: الصورة الكاملة في مجموعة منفصلة (invoice_images) ----------
+   بيانات الفاتورة فيها صورة مصغرة خفيفة فقط (thumb)، والصورة الكاملة ما تتحمّل إلا عند فتحها */
+const IMG_COL = "invoice_images";
+const hasImage = it => !!(it && (it.imageUrl || it.hasImg));
+const thumbOf = it => (it && (it.thumb || it.imageUrl)) || "";
+const imgCache = new Map();
+async function getImage(it) {
+  if (!it) return "";
+  if (it.imageUrl) return it.imageUrl;
+  if (!it.hasImg) return "";
+  if (imgCache.has(it.id)) return imgCache.get(it.id);
+  const s = await getDoc(doc(firestore, IMG_COL, it.id));
+  const data = s.exists() ? (s.data().data || "") : "";
+  if (data) {
+    imgCache.set(it.id, data);
+    if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
+  }
+  return data;
+}
+function makeThumb(src, maxW = 160, q = 0.5) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        res(c.toDataURL("image/jpeg", q));
+      } catch (_) { res(""); }
+    };
+    img.onerror = () => res("");
+    img.src = src;
+  });
+}
+// تحويل الفواتير القديمة (الصورة داخل الفاتورة) للنظام الجديد — للمدير بالخلفية، مرة وحدة
+let migrating = false, migrateBlocked = false;
+async function migrateImages() {
+  if (!isAdmin || migrating || migrateBlocked) return;
+  const old = attachments.filter(a => a.imageUrl);
+  if (!old.length) return;
+  migrating = true;
+  const st = $("speedStatus");
+  try {
+    for (let n = 0; n < old.length; n++) {
+      if (!isAdmin) break;
+      const it = attachments.find(a => a.id === old[n].id);
+      if (!it || !it.imageUrl) continue;
+      if (st) { st.textContent = `⚡ جاري تسريع الموقع... ${n + 1}/${old.length}`; st.style.display = "block"; }
+      const data = it.imageUrl;
+      const thumb = await makeThumb(data);
+      const b = writeBatch(firestore);
+      b.set(doc(firestore, IMG_COL, it.id), { data, createdAt: it.createdAt || Date.now() });
+      b.update(doc(firestore, "invoice_attachments", it.id), {
+        hasImg: true, imgLen: data.length, thumb, imageUrl: deleteField()
+      });
+      try { await b.commit(); imgCache.set(it.id, data); }
+      catch (e) { console.error("migrate", e); migrateBlocked = true; break; }
+    }
+  } finally {
+    migrating = false;
+    if (st) {
+      if (migrateBlocked) { st.textContent = "⚠️ ما قدرت أسرّع الموقع: قواعد Firebase ما تسمح بالمجموعة الجديدة invoice_images"; st.style.display = "block"; }
+      else st.style.display = "none";
+    }
+  }
+}
+
 /* ---------- تنبيه الفاتورة المكررة (نفس المبلغ ونفس التاريخ) ---------- */
 function confirmIfDuplicate(date, amount, excludeId) {
   // المدير يتنبه على كل الفواتير، والموظف على فواتيره هو (لأنه ما يحمّل إلا فواتيره)
@@ -1936,11 +2012,30 @@ $("saveAttachmentBtn").onclick = async function() {
       const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
       rec.ocr = { key: String(imageUrl.length), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual" };
     } else if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
-    try { await addDoc(collection(firestore, "invoice_attachments"), rec); }
-    catch (e) {
-      if (!rec.ocr) throw e;
-      delete rec.ocr; // لو قواعد Firebase ما تسمح بالحقل الجديد، نحفظ الفاتورة بدونه
-      await addDoc(collection(firestore, "invoice_attachments"), rec);
+    // الطريقة السريعة: الصورة الكاملة في invoice_images ومعها مصغرة خفيفة في الفاتورة
+    let savedFast = false;
+    if (!migrateBlocked) {
+      try {
+        const ref = doc(collection(firestore, "invoice_attachments"));
+        const thumb = await makeThumb(imageUrl);
+        const fast = { ...rec, hasImg: true, imgLen: imageUrl.length, thumb };
+        delete fast.imageUrl;
+        const b = writeBatch(firestore);
+        b.set(doc(firestore, IMG_COL, ref.id), { data: imageUrl, createdAt: rec.createdAt });
+        b.set(ref, fast);
+        await b.commit();
+        imgCache.set(ref.id, imageUrl);
+        savedFast = true;
+      } catch (e) { console.error("fast save", e); }
+    }
+    // احتياط: لو قواعد Firebase ما سمحت، نحفظ بالطريقة القديمة
+    if (!savedFast) {
+      try { await addDoc(collection(firestore, "invoice_attachments"), rec); }
+      catch (e) {
+        if (!rec.ocr) throw e;
+        delete rec.ocr; // لو قواعد Firebase ما تسمح بالحقل الجديد، نحفظ الفاتورة بدونه
+        await addDoc(collection(firestore, "invoice_attachments"), rec);
+      }
     }
     pendingQR = null;
     closeAddModal();
@@ -1971,8 +2066,11 @@ function openEdit(id, mode) {
   } else rb.style.display = "none";
   // تغيير الصورة: للمدراء فقط
   $("editPhotoField").style.display = isAdmin ? "" : "none";
-  $("editPreviewImg").src = item.imageUrl || "";
-  $("editPreviewImg").style.display = item.imageUrl ? "" : "none";
+  $("editPreviewImg").src = thumbOf(item);
+  $("editPreviewImg").style.display = hasImage(item) ? "" : "none";
+  if (isAdmin && hasImage(item) && !item.imageUrl) getImage(item).then(full => {
+    if (full && editingId === item.id && !editBlob) $("editPreviewImg").src = full;
+  }).catch(e => console.error(e));
   // مين طلبها: المدير يقدر يغيّره، وفي إعادة الإرسال تروح لنفس الشخص
   fillReqSelect("edit", item.reqPid || "");
   $("editReq").disabled = !isAdmin || resend;
@@ -2075,8 +2173,21 @@ $("saveEditBtn").onclick = async function() {
     try {
       const imageUrl = await blobToDataURL(editBlob);
       if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
-      upd.imageUrl = imageUrl;
       newKey = String(imageUrl.length);
+      // الطريقة السريعة: نحفظ الصورة الكاملة في invoice_images، ولو ما سمحت القواعد نرجع للقديمة
+      let fastOk = false;
+      if (!migrateBlocked) {
+        try {
+          await setDoc(doc(firestore, IMG_COL, editingId), { data: imageUrl, createdAt: Date.now() });
+          Object.assign(upd, { hasImg: true, imgLen: imageUrl.length, thumb: await makeThumb(imageUrl), imageUrl: deleteField() });
+          imgCache.set(editingId, imageUrl);
+          fastOk = true;
+        } catch (e) { console.error("fast edit img", e); }
+      }
+      if (!fastOk) {
+        upd.imageUrl = imageUrl;
+        if (it.hasImg) Object.assign(upd, { hasImg: deleteField(), imgLen: deleteField(), thumb: deleteField() });
+      }
     } catch (e) { alert("حدث خطأ في الصورة: " + e.message); btn.disabled = false; btn.textContent = label; return; }
   }
   const old = ocrOf(it);
@@ -2114,22 +2225,26 @@ function openDecide(id) {
   const it = attachments.find(a => a.id === id);
   if (!it || !waitingForMe(it)) return;
   apvId = id;
-  const url = escapeHTML(it.imageUrl || "");
+  const url = escapeHTML(thumbOf(it));
   $("apvDetails").innerHTML =
     `<div>👤 رفعها: <b>${escapeHTML(empLabel(it))}</b></div>` +
     `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
     `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b>${it.vat === true ? " (شامل الضريبة)" : ""}</div>` +
     (it.note ? `<div>📝 ${escapeHTML(it.note)}</div>` : "") +
     (it.lastRejectNote ? `<div style="color:#7f1d1d">↩️ رُفضت قبل كذا: ${escapeHTML(it.lastRejectNote)}</div>` : "") +
-    (it.imageUrl ? `<img src="${url}" alt="الفاتورة" data-url="${url}" data-title="${escapeHTML(itemTargets(it).join(" + "))}">` : "");
+    (hasImage(it) ? `<img id="apvImg" src="${url}" alt="الفاتورة" data-id="${escapeHTML(it.id)}" data-title="${escapeHTML(itemTargets(it).join(" + "))}">` : "");
   $("apvNote").value = "";
   $("apvModal").classList.add("open");
+  if (hasImage(it) && !it.imageUrl) getImage(it).then(full => {
+    const im = $("apvImg");
+    if (full && im && im.dataset.id === id) im.src = full;
+  }).catch(e => console.error(e));
 }
 const closeApv = () => { $("apvModal").classList.remove("open"); apvId = null; };
 $("closeApvBtn").onclick = closeApv;
 $("apvDetails").addEventListener("click", e => {
-  const img = e.target.closest("img[data-url]");
-  if (img) openImageViewer(img.dataset.url, img.dataset.title);
+  const img = e.target.closest("img[data-id]");
+  if (img) viewInvoiceImage(img.dataset.id, img.dataset.title);
 });
 async function decide(status) {
   const it = attachments.find(a => a.id === apvId);
@@ -2157,6 +2272,26 @@ function openImageViewer(url, title) {
   $("viewModalTitle").textContent = "فاتورة: " + title;
   $("downloadImgLink").href = url;
   $("viewImageModal").classList.add("open");
+}
+// يفتح الصورة المصغرة فوراً، ثم يبدّلها بالكاملة أول ما توصل
+let viewReq = 0;
+async function viewInvoiceImage(id, title) {
+  const it = attachments.find(a => a.id === id);
+  if (!it) return;
+  const my = ++viewReq;
+  openImageViewer(thumbOf(it), title || itemTargets(it).join(" + "));
+  if (it.imageUrl) return;
+  $("viewModalTitle").textContent = "⏳ جاري تحميل الصورة...";
+  try {
+    const full = await getImage(it);
+    if (my !== viewReq) return;
+    if (!full) throw new Error("الصورة غير موجودة");
+    openImageViewer(full, title || itemTargets(it).join(" + "));
+  } catch (e) {
+    if (my !== viewReq) return;
+    console.error(e);
+    $("viewModalTitle").textContent = "تعذر تحميل الصورة، تأكد من الاتصال";
+  }
 }
 const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
@@ -2189,7 +2324,13 @@ $("confirmDelBtn").onclick = async function() {
   if (!isAdmin || !pendingDelId) return;
   const id = pendingDelId, btn = this;
   btn.disabled = true; btn.textContent = "جاري الحذف...";
-  try { await deleteDoc(doc(firestore, "invoice_attachments", id)); closeDelModal(); }
+  try {
+    const it = attachments.find(a => a.id === id);
+    await deleteDoc(doc(firestore, "invoice_attachments", id));
+    if (it && it.hasImg) deleteDoc(doc(firestore, IMG_COL, id)).catch(e => console.error(e));
+    imgCache.delete(id);
+    closeDelModal();
+  }
   catch (e) { alert("حدث خطأ أثناء الحذف: " + e.message); }
   finally { btn.disabled = false; btn.textContent = "نعم، احذف الفاتورة"; }
 };
@@ -2266,7 +2407,7 @@ async function readQRFromFile(file) {
   } catch (_) { return null; }
   finally { URL.revokeObjectURL(url); }
 }
-const ocrKey = item => String((item.imageUrl || "").length);
+const ocrKey = item => String(item.imgLen || (item.imageUrl || "").length);
 // النتيجة المعتمدة: من الباركود وقت الرفع أو المُدخلة يدوياً، وبشرط إن الصورة ما تغيّرت
 const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a.ocr.key === ocrKey(a) && a.ocr.vatNo !== OWN_VAT) ? a.ocr : null;
 function qrDate(t) {
@@ -2558,7 +2699,7 @@ function wrapLines(ctx, text, maxW) {
 }
 async function buildInvoiceCanvas(item, footer, W, H) {
       let img;
-      try { img = await loadImg(item.imageUrl); } catch (_) { return null; }
+      try { const src = await getImage(item); if (!src) return null; img = await loadImg(src); } catch (_) { return null; }
       const c = document.createElement("canvas"); c.width = W; c.height = H;
       const ctx = c.getContext("2d");
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
@@ -2613,7 +2754,7 @@ async function downloadInvoicePdf(id) {
 }
 
 $("pdfBtn").onclick = async function() {
-  const list = getFiltered().filter(i => i.imageUrl);
+  const list = getFiltered().filter(hasImage);
   if (!list.length) { alert("لا توجد صور فواتير لتحميلها"); return; }
   if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
   const btn = this, label = btn.innerHTML;
