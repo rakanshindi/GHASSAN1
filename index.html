@@ -233,6 +233,24 @@ input[type=date]{min-width:0;width:100%}
 .split-line input{width:110px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px;text-align:center;background:#fff;color:var(--ink);font-family:inherit}
 .split-status{margin-top:6px;font-weight:800}
 .split-status.ok{color:#15803d}.split-status.bad{color:#b42318}
+/* ---------- الاعتماد (طلبها مني) ---------- */
+.field select.req-select{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:14px;font-family:inherit;background:#fff;color:var(--ink)}
+.field select.req-select:disabled{background:#f4efe2;color:var(--muted)}
+.pending-bar{display:none;width:100%;margin:0 0 12px;padding:12px 14px;border:1px solid #f5c26b;border-right:5px solid #d97706;border-radius:12px;background:linear-gradient(180deg,#fff8e6,#ffeec2);color:#7c4a03;font-family:inherit;font-size:15px;font-weight:800;text-align:center;cursor:pointer}
+.pending-bar.on{background:#7c4a03;color:#fff;border-color:#7c4a03}
+.st{display:inline-block;margin-top:4px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.st.pending{background:#fff4d6;color:#92400e;border:1px solid #f5c26b}
+.st.approved{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.st.rejected{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.req-line{display:block;margin-top:4px;font-size:12px;color:var(--muted);font-weight:700}
+.st-note{display:block;margin-top:3px;font-size:12px;font-weight:600;color:#7f1d1d}
+.st-note.ok{color:#166534}
+.apv-wrap{display:block}.apv-wrap .st{margin-left:4px}
+.reject-box{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;margin-bottom:12px}
+.apv-details{background:var(--cream2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.9;margin-bottom:12px}
+.apv-details img{display:block;margin:8px auto 0;max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--line);cursor:pointer}
+.edit-photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.edit-photo img{width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -317,6 +335,8 @@ input[type=date]{min-width:0;width:100%}
     </div>
   </div>
 
+  <button type="button" class="pending-bar" id="pendingBar"></button>
+
   <div class="stats">
     <div class="stat"><small>إجمالي مبالغ الفواتير</small><strong id="totalAmount">0 ر.س</strong></div>
     <div class="stat"><small>إجمالي شامل الضريبة</small><span class="sub">فواتير الضريبة فقط</span><strong id="totalGross">0 ر.س</strong></div>
@@ -334,6 +354,13 @@ input[type=date]{min-width:0;width:100%}
         <option value="all">🧾 كل الفواتير</option>
         <option value="yes">✅ فواتير الضريبة فقط</option>
         <option value="no">🚫 فواتير بدون ضريبة</option>
+      </select>
+      <select id="statusFilter" class="select-input">
+        <option value="all">📋 كل الحالات</option>
+        <option value="mine">⏳ بانتظار اعتمادي</option>
+        <option value="pending">⏳ بانتظار الاعتماد</option>
+        <option value="approved">✅ معتمدة</option>
+        <option value="rejected">❌ مرفوضة</option>
       </select>
       <select id="addedFilter" class="select-input"></select>
       <div class="range-box" id="rangeBox">
@@ -400,6 +427,11 @@ input[type=date]{min-width:0;width:100%}
       <div class="split-box" id="addSplit"></div>
     </div>
 
+    <div class="field">
+      <label>مين طلب منك الفاتورة؟ *</label>
+      <select id="attReq" class="req-select"></select>
+    </div>
+
     <div class="row2">
       <div class="field">
         <label>التاريخ *</label>
@@ -449,8 +481,24 @@ input[type=date]{min-width:0;width:100%}
 <div class="modal-backdrop" id="editModal">
   <div class="modal">
     <div class="modal-header">
-      <h2>✏️ تعديل الفاتورة</h2>
+      <h2 id="editTitle">✏️ تعديل الفاتورة</h2>
       <button class="close-btn" id="closeEditModalBtn">✕</button>
+    </div>
+    <div class="reject-box" id="editRejectBox" style="display:none"></div>
+    <div class="field" id="editPhotoField" style="display:none">
+      <label>صورة الفاتورة</label>
+      <div class="edit-photo">
+        <img id="editPreviewImg" src="" alt="صورة الفاتورة">
+        <button type="button" class="btn secondary sm" id="editCameraBtn">📷 تصوير</button>
+        <button type="button" class="btn secondary sm" id="editGalleryBtn">🖼️ الألبوم / PDF</button>
+      </div>
+      <input type="file" id="editFileCamera" accept="image/*" capture="environment" hidden>
+      <input type="file" id="editFileGallery" accept="image/*,application/pdf,.pdf" hidden>
+      <div class="qr-status" id="editQrStatus" style="display:none"></div>
+    </div>
+    <div class="field">
+      <label>مين طلب الفاتورة؟</label>
+      <select id="editReq" class="req-select"></select>
     </div>
     <div class="field">
       <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
@@ -499,6 +547,25 @@ input[type=date]{min-width:0;width:100%}
     <div class="modal-footer">
       <button class="btn green" id="saveEditBtn" style="flex:1">حفظ التعديل</button>
       <button class="btn secondary" id="cancelEditBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة: اعتماد / رفض الفاتورة -->
+<div class="modal-backdrop" id="apvModal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header">
+      <h2>📝 اعتماد الفاتورة</h2>
+      <button class="close-btn" id="closeApvBtn">✕</button>
+    </div>
+    <div class="apv-details" id="apvDetails"></div>
+    <div class="field">
+      <label>الملاحظة (إجبارية عند الرفض)</label>
+      <textarea id="apvNote" rows="3" placeholder="اكتب ملاحظتك..."></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn green" id="approveBtn" style="flex:1">✅ اعتماد</button>
+      <button class="btn red" id="rejectBtn" style="flex:1">❌ رفض</button>
     </div>
   </div>
 </div>
@@ -674,6 +741,13 @@ let filterAdded = "all";
 let sortMode = "added_desc";
 let editingId = null;
 let editingEmpOld = null;
+/* الاعتماد: كل شخص له رقم ثابت (pid) ما يتغير لو تغيّر رقمه السري، والمدير (البريد) رقمه "admin" */
+let peopleMap = {};      // pid -> {name,isAdmin,active}
+let peopleUnsub = null;
+let filterStatus = "all";
+let editMode = "admin";  // admin | resend
+let editBlob = null, editPendingQR = null;
+let apvId = null;
 
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
@@ -747,13 +821,99 @@ function readSeller(k) {
 });
 const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
 
+/* ---------- الاعتماد: الأسماء والحالات ---------- */
+const newPid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const myPid = () => empCode ? (myEmpData.pid || "") : "admin";
+const isMine = i => empCode ? i.empCode === empCode : (!i.empCode || i.empCode === "admin");
+const reqLabel = i => (i.reqPid && peopleMap[i.reqPid]?.name) || i.reqName || "";
+const STATUS_TXT = { pending: "⏳ بانتظار الاعتماد", approved: "✅ معتمدة", rejected: "❌ مرفوضة" };
+const statusTxt = i => STATUS_TXT[i.status] || "";
+const waitingForMe = i => i.status === "pending" && !!myPid() && i.reqPid === myPid();
+
+function listenToPeople() {
+  if (peopleUnsub) peopleUnsub();
+  peopleUnsub = onSnapshot(collection(firestore, "people"), snap => {
+    peopleMap = {};
+    snap.docs.forEach(d => { peopleMap[d.id] = d.data(); });
+    if (!peopleMap.admin) peopleMap.admin = { name: "المدير", isAdmin: true, active: true };
+    fillReqSelect("att", $("attReq").value);
+    if (editingId && $("editModal").classList.contains("open")) fillReqSelect("edit", $("editReq").value);
+    if (isAdmin && Object.keys(employeesData).length) syncPeople(true);
+    renderTable();
+  }, err => { console.error(err); peopleMap = {}; fillReqSelect("att", ""); });
+}
+// قائمة "مين طلب الفاتورة": المدير + الموظفين الحاليين (بدون الشخص نفسه)
+function fillReqSelect(k, val) {
+  const sel = $(k + "Req");
+  const me = myPid();
+  const ids = Object.keys(peopleMap).filter(p => peopleMap[p].active !== false && p !== me)
+    .sort((x, y) => (x === "admin" ? -1 : y === "admin" ? 1 : 0) ||
+      ((peopleMap[y].isAdmin === true) - (peopleMap[x].isAdmin === true)) ||
+      String(peopleMap[x].name || "").localeCompare(String(peopleMap[y].name || ""), "ar"));
+  let opts = `<option value="">${ids.length ? "— اختر الشخص —" : "— القائمة فاضية —"}</option>` +
+    ids.map(p => `<option value="${escapeHTML(p)}">${peopleMap[p].isAdmin ? "🛡️ " : "👤 "}${escapeHTML(peopleMap[p].name || "بدون اسم")}</option>`).join("");
+  // لو الشخص المختار سابقاً انحذف أو هو نفس المستخدم، نخليه ظاهر عشان ما يضيع
+  if (val && !ids.includes(val)) {
+    const it = editingId ? attachments.find(a => a.id === editingId) : null;
+    opts += `<option value="${escapeHTML(val)}">${escapeHTML((peopleMap[val]?.name) || (it && it.reqName) || "شخص محذوف")}</option>`;
+  }
+  sel.innerHTML = opts;
+  sel.value = val || "";
+}
+// المدير: يعطي كل موظف رقماً ثابتاً ويحدّث قائمة الأسماء (بدون الأرقام السرية)
+let syncing = false;
+async function syncPeople(fromCacheOk) {
+  if (syncing || !isAdmin) return;
+  syncing = true;
+  try {
+    const want = { admin: { name: "المدير", isAdmin: true } };
+    for (const [code, d] of Object.entries(employeesData)) {
+      let pid = d.pid;
+      if (!pid) {
+        pid = newPid();
+        await updateDoc(doc(firestore, "employees", code), { pid });
+        d.pid = pid;
+      }
+      want[pid] = { name: d.name || "", isAdmin: d.isAdmin === true };
+    }
+    for (const [pid, w] of Object.entries(want)) {
+      const cur = peopleMap[pid];
+      if (!cur || cur.name !== w.name || cur.isAdmin !== w.isAdmin || cur.active === false || !cur.updatedAt)
+        await setDoc(doc(firestore, "people", pid), { ...w, active: true, updatedAt: Date.now() });
+    }
+    // الموظف المحذوف يبقى اسمه في الفواتير، لكن يختفي من القائمة
+    if (fromCacheOk !== false) {
+      for (const pid of Object.keys(peopleMap)) {
+        if (!(pid in want) && peopleMap[pid].active !== false && peopleMap[pid].updatedAt)
+          await setDoc(doc(firestore, "people", pid), { name: peopleMap[pid].name || "", isAdmin: peopleMap[pid].isAdmin === true, active: false, updatedAt: Date.now() });
+      }
+    }
+  } catch (e) { console.error("syncPeople", e); }
+  finally { syncing = false; }
+}
+// الموظف: أول دخول ياخذ رقماً ثابتاً، ويحدّث اسمه في القائمة
+async function ensureMyPerson(code) {
+  try {
+    if (!myEmpData.pid) {
+      const pid = newPid();
+      await updateDoc(doc(firestore, "employees", code), { pid });
+      myEmpData = { ...myEmpData, pid };
+    }
+    const pid = myEmpData.pid;
+    const cur = peopleMap[pid];
+    const name = myEmpData.name || "", adm = myEmpData.isAdmin === true;
+    if (!cur || cur.name !== name || cur.isAdmin !== adm || cur.active === false)
+      await setDoc(doc(firestore, "people", pid), { name, isAdmin: adm, active: true, updatedAt: Date.now() });
+  } catch (e) { console.error("ensureMyPerson", e); }
+}
+
 /* ---------- تسجيل الدخول ---------- */
 function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; }
 function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
 function stopListeners() {
-  [unsubscribe, empUnsub, projUnsub, selfUnsub].forEach(u => { if (u) u(); });
-  unsubscribe = empUnsub = projUnsub = selfUnsub = null;
+  [unsubscribe, empUnsub, projUnsub, selfUnsub, peopleUnsub].forEach(u => { if (u) u(); });
+  unsubscribe = empUnsub = projUnsub = selfUnsub = peopleUnsub = null;
 }
 
 function updateBadge() {
@@ -767,6 +927,7 @@ function applyRole(admin, code) {
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
   sortMode = "added_desc"; $("sortSelect").value = sortMode;
+  filterStatus = "all"; $("statusFilter").value = "all";
   updateBadge();
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
   ["empManageBtn", "projManageBtn", "empFilter"].forEach(id => $(id).style.display = admin ? "" : "none");
@@ -786,16 +947,22 @@ function enterApp(user, code, emp) {
   $("app").style.display = "block";
   $("currentUser").textContent = isEmail ? (user.email || "") : "";
   listenToProjects();
+  listenToPeople();
   applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
   if (!isEmail) {
+    ensureMyPerson(code);
     selfUnsub = onSnapshot(doc(firestore, "employees", code), snap => {
       if (!snap.exists()) { signOut(auth); return; }
       const d = snap.data();
+      const pidChanged = (d.pid || "") !== (myEmpData.pid || "");
+      const nameChanged = (d.name || "") !== myEmpName || (d.isAdmin === true) !== (myEmpData.isAdmin === true);
       myEmpName = d.name || "";
       myEmpData = d;
       updateBadge();
       const a = d.isAdmin === true;
       if (a !== isAdmin) applyRole(a, code);
+      else if (!isAdmin && myPid() !== listenedPid) listenToAttachments();   // صار له رقم ثابت: نحمّل الفواتير المطلوبة منه
+      if (pidChanged || nameChanged) { ensureMyPerson(code); fillReqSelect("att", $("attReq").value); }
     }, () => { signOut(auth); });
   }
 }
@@ -933,6 +1100,7 @@ function listenToEmployees() {
     renderEmployees();
     updateFilters();
     renderTable();
+    if (peopleUnsub) syncPeople(!snap.metadata.fromCache);
   }, err => console.error(err));
 }
 
@@ -1021,6 +1189,30 @@ $("rangeFrom").onchange = $("rangeTo").onchange = () => renderTable();
 $("empFilter").onchange = function() { filterEmp = this.value; renderTable(); };
 $("projFilter").onchange = function() { filterProj = this.value; renderTable(); };
 $("vatFilter").onchange = function() { filterVat = this.value; renderTable(); };
+$("statusFilter").onchange = function() { filterStatus = this.value; renderTable(); };
+$("pendingBar").onclick = () => {
+  filterStatus = filterStatus === "mine" ? "all" : "mine";
+  $("statusFilter").value = filterStatus;
+  renderTable();
+};
+function filterByStatus(list) {
+  if (filterStatus === "all") return list;
+  if (filterStatus === "mine") return list.filter(waitingForMe);
+  return list.filter(i => i.status === filterStatus);
+}
+const statusLabel = () => filterStatus === "mine" ? "بانتظار اعتمادي" : STATUS_TXT[filterStatus] ? STATUS_TXT[filterStatus].slice(2) : "";
+function renderPendingBar() {
+  const n = attachments.filter(waitingForMe).length;
+  const bar = $("pendingBar");
+  if (filterStatus === "mine") {
+    bar.textContent = n ? `✖ عرض كل الفواتير (عندك ${n} بانتظار اعتمادك)` : "✖ عرض كل الفواتير";
+    bar.classList.add("on"); bar.style.display = "block";
+  } else {
+    bar.classList.remove("on");
+    bar.textContent = n === 1 ? "⏳ عندك فاتورة وحدة بانتظار اعتمادك" : `⏳ عندك ${n} فواتير بانتظار اعتمادك`;
+    bar.style.display = n ? "block" : "none";
+  }
+}
 
 $("empManageBtn").onclick = () => $("empModal").classList.add("open");
 $("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
@@ -1095,7 +1287,8 @@ $("saveEmpEditBtn").onclick = async function() {
     if (newCode === oldCode) {
       await updateDoc(doc(firestore, "employees", oldCode), { name, phone, isAdmin: adminFlag });
     } else {
-      await setDoc(doc(firestore, "employees", newCode), { name, phone, isAdmin: adminFlag, createdAt: Date.now() });
+      const keep = employeesData[oldCode] || {};
+      await setDoc(doc(firestore, "employees", newCode), { name, phone, isAdmin: adminFlag, createdAt: keep.createdAt || Date.now(), ...(keep.pid ? { pid: keep.pid } : {}) });
       const mine = attachments.filter(a => a.empCode === oldCode);
       await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
@@ -1345,20 +1538,45 @@ $("editAmount").addEventListener("input", () => { splitMan.edit = {}; renderSpli
 });
 
 /* ---------- قراءة الفواتير ---------- */
+let listenedPid = "";
 function listenToAttachments() {
   if (unsubscribe) unsubscribe();
   const base = collection(firestore, "invoice_attachments");
-  const q = isAdmin ? base : query(base, where("empCode", "==", empCode));
-  unsubscribe = onSnapshot(q, snapshot => {
-    attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+  const show = () => {
     attachments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     updateFilters();
     updateAddedFilter();
     renderTable();
-  }, err => {
+  };
+  const fail = err => {
     $("attachmentsBody").innerHTML =
       `<tr><td colspan="6"><div class="empty">تعذر تحميل البيانات: ${escapeHTML(err.message)}</div></td></tr>`;
-  });
+  };
+  if (isAdmin) {
+    listenedPid = "";
+    unsubscribe = onSnapshot(base, snapshot => {
+      attachments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      show();
+    }, fail);
+    return;
+  }
+  // الموظف: فواتيره هو + الفواتير المطلوبة منه (عشان يعتمدها)
+  let own = [], req = [];
+  const merge = () => {
+    const m = new Map();
+    [...own, ...req].forEach(a => m.set(a.id, a));
+    attachments = [...m.values()];
+    show();
+  };
+  const pid = myPid();
+  listenedPid = pid;
+  const u1 = onSnapshot(query(base, where("empCode", "==", empCode)), s => {
+    own = s.docs.map(d => ({ id: d.id, ...d.data() })); merge();
+  }, fail);
+  const u2 = pid ? onSnapshot(query(base, where("reqPid", "==", pid)), s => {
+    req = s.docs.map(d => ({ id: d.id, ...d.data() })); merge();
+  }, err => console.error("req invoices", err)) : null;
+  unsubscribe = () => { u1(); if (u2) u2(); };
 }
 
 const sortList = l => [...l].sort((a, b) => {
@@ -1392,6 +1610,7 @@ function getFiltered() {
   }
   if (filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
   if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
+  list = filterByStatus(list);
   list = filterByAdded(list);
   if (filterDup) {
     const key = i => (i.date || "") + "|" + Math.round((Number(i.amount) || 0) * 100);
@@ -1406,11 +1625,13 @@ function getFiltered() {
     String(item.target || "").toLowerCase().includes(q) ||
     String(item.note || "").toLowerCase().includes(q) ||
     String(item.date || "").includes(q) ||
-    empLabel(item).toLowerCase().includes(q)
+    empLabel(item).toLowerCase().includes(q) ||
+    reqLabel(item).toLowerCase().includes(q)
   ));
 }
 
 function renderTable() {
+  renderPendingBar();
   const filtered = getFiltered();
   const sum = filtered.reduce((s, i) => s + effAmount(i), 0);
   $("totalAmount").textContent = money(sum);
@@ -1440,19 +1661,29 @@ function renderTable() {
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
     const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>` : "";
-    const empName = isAdmin && item.empCode && item.empCode !== "admin"
-      ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>` : "";
+    const empName = (isAdmin && item.empCode && item.empCode !== "admin")
+      ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
+      : (!isAdmin && !isMine(item)) ? `<br><small style="color:var(--muted)">👤 رفعها: ${escapeHTML(empLabel(item))}</small>` : "";
+    const rq = reqLabel(item);
+    const stNote = item.statusNote ? `<span class="st-note${item.status === "approved" ? " ok" : ""}">💬 ${escapeHTML(item.statusNote)}${item.statusBy ? " — " + escapeHTML(item.statusBy) : ""}</span>` : "";
+    const lastRej = item.status === "pending" && item.lastRejectNote ? `<span class="st-note">↩️ أعيد إرسالها بعد الرفض: ${escapeHTML(item.lastRejectNote)}</span>` : "";
+    const apvHTML = (rq ? `<span class="req-line">🙋 طلبها: ${escapeHTML(rq)}</span>` : "") +
+      (item.status ? `<span class="st ${escapeHTML(item.status)}">${statusTxt(item)}</span>` : "") + stNote + lastRej;
+    const canDecide = waitingForMe(item);
+    const canResend = item.status === "rejected" && isMine(item);
     return `
     <tr class="inv">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
       <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
       <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
-      <td data-label="الملاحظة">${escapeHTML(item.note || "-")}</td>
+      <td data-label="الملاحظة"><span class="val">${escapeHTML(item.note || "-")}${apvHTML ? `<span class="apv-wrap">${apvHTML}</span>` : ""}</span></td>
       <td data-label="الصورة">${item.imageUrl
         ? `<img class="thumb" src="${url}" alt="فاتورة" data-act="view" data-url="${url}" data-title="${title}">`
         : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
       <td class="actions">
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
+          ${canDecide ? `<button class="btn green sm" data-act="decide" data-id="${escapeHTML(item.id)}">📝 اعتماد / رفض</button>` : ""}
+          ${canResend ? `<button class="btn blue sm" data-act="resend" data-id="${escapeHTML(item.id)}">✏️ تعديل وإعادة إرسال</button>` : ""}
           ${item.imageUrl ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
@@ -1471,6 +1702,8 @@ $("attachmentsBody").addEventListener("click", e => {
   if (act === "view") openImageViewer(el.dataset.url, el.dataset.title);
   if (act === "pdf") downloadInvoicePdf(el.dataset.id);
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
+  if (act === "resend") openEdit(el.dataset.id, "resend");
+  if (act === "decide") openDecide(el.dataset.id);
   if (act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
 
@@ -1498,6 +1731,7 @@ function resetAddForm() {
   setSeller("att", "", "");
   renderSplit("add");
   $("attNote").value = "";
+  fillReqSelect("att", "");
   fileCamera.value = ""; fileGallery.value = "";
   clearPreview();
 }
@@ -1638,7 +1872,7 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 function confirmIfDuplicate(date, amount, excludeId) {
   // المدير يتنبه على كل الفواتير، والموظف على فواتيره هو (لأنه ما يحمّل إلا فواتيره)
   const cents = Math.round(amount * 100);
-  const dups = attachments.filter(a => a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
+  const dups = attachments.filter(a => (isAdmin || isMine(a)) && a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
   if (!dups.length) return true;
   const lines = dups.slice(0, 3).map(a => "• " + (a.target || "-") + (a.empName ? " — أضافها: " + a.empName : "") + (a.note ? " — " + a.note : "")).join("\n");
   const more = dups.length > 3 ? "\n(و " + (dups.length - 3) + " غيرها)" : "";
@@ -1652,7 +1886,13 @@ $("saveAttachmentBtn").onclick = async function() {
   const amount = Number($("attAmount").value);
   const note = $("attNote").value.trim();
 
+  const reqPid = $("attReq").value;
+
   if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
+  if (!reqPid) {
+    alert(Object.keys(peopleMap).length ? "اختر مين طلب منك الفاتورة" : "قائمة الأسماء ما حمّلت. حدّث الصفحة، وإذا استمرت المشكلة كلّم المدير.");
+    $("attReq").focus(); return;
+  }
   if (!date) { alert("اختر تاريخ الفاتورة"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   const vatChoice = vatSel("att");
@@ -1688,7 +1928,9 @@ $("saveAttachmentBtn").onclick = async function() {
       createdAt: Date.now(),
       empCode: code,
       empName: name,
-      createdBy: auth.currentUser.uid
+      createdBy: auth.currentUser.uid,
+      reqPid, reqName: peopleMap[reqPid]?.name || "",
+      status: "pending", statusAt: Date.now()
     };
     if (sellerInfo) {
       const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
@@ -1711,11 +1953,29 @@ $("saveAttachmentBtn").onclick = async function() {
   }
 };
 
-/* ---------- تعديل فاتورة (مدير) ---------- */
-function openEdit(id) {
+/* ---------- تعديل فاتورة (مدير) + تعديل وإعادة إرسال المرفوضة (صاحب الفاتورة) ---------- */
+function openEdit(id, mode) {
   const item = attachments.find(a => a.id === id);
   if (!item) return;
+  const resend = mode === "resend" && item.status === "rejected" && isMine(item);
+  if (!resend && !isAdmin) return;
+  editMode = resend ? "resend" : "admin";
   editingId = id;
+  editBlob = null; editPendingQR = null; setEditQrStatus(null);
+  $("editTitle").textContent = resend ? "✏️ تعديل وإعادة إرسال" : "✏️ تعديل الفاتورة";
+  $("saveEditBtn").textContent = resend ? "📤 حفظ وإعادة إرسال" : "حفظ التعديل";
+  const rb = $("editRejectBox");
+  if (resend) {
+    rb.innerHTML = `❌ رفضها ${escapeHTML(item.statusBy || reqLabel(item) || "")}<br>💬 ${escapeHTML(item.statusNote || "-")}`;
+    rb.style.display = "block";
+  } else rb.style.display = "none";
+  // تغيير الصورة: للمدراء فقط
+  $("editPhotoField").style.display = isAdmin ? "" : "none";
+  $("editPreviewImg").src = item.imageUrl || "";
+  $("editPreviewImg").style.display = item.imageUrl ? "" : "none";
+  // مين طلبها: المدير يقدر يغيّره، وفي إعادة الإرسال تروح لنفس الشخص
+  fillReqSelect("edit", item.reqPid || "");
+  $("editReq").disabled = !isAdmin || resend;
   pickers.edit = new Set(itemTargets(item));
   splitMan.edit = {};
   if (itemTargets(item).length > 1) shares(item).forEach(x => splitMan.edit[x.name] = x.amount);
@@ -1730,17 +1990,66 @@ function openEdit(id) {
   $("editNote").value = item.note || "";
   $("editModal").classList.add("open");
 }
-const closeEditModal = () => $("editModal").classList.remove("open");
+const closeEditModal = () => { $("editModal").classList.remove("open"); editBlob = null; editPendingQR = null; };
 $("closeEditModalBtn").onclick = closeEditModal;
 $("cancelEditBtn").onclick = closeEditModal;
 
+/* تغيير صورة الفاتورة من نافذة التعديل (مدراء) */
+function setEditQrStatus(kind, html) {
+  const el = $("editQrStatus");
+  if (!kind) { el.style.display = "none"; el.innerHTML = ""; return; }
+  el.className = "qr-status " + kind; el.innerHTML = html; el.style.display = "block";
+}
+$("editCameraBtn").onclick = () => $("editFileCamera").click();
+$("editGalleryBtn").onclick = () => $("editFileGallery").click();
+async function onEditFileChosen() {
+  const file = this.files[0];
+  this.value = "";
+  if (!file || !isAdmin) return;
+  try {
+    let src = file, qrP;
+    if (isPdfFile(file)) {
+      setEditQrStatus("wait", "⏳ جاري فتح ملف PDF...");
+      let r;
+      try { r = await pdfToImage(file); }
+      catch (e) {
+        setEditQrStatus(null);
+        alert(e && e.name === "PasswordException" ? "ملف PDF محمي بكلمة مرور، ما أقدر أفتحه." : "تعذر فتح ملف PDF. تأكد من الإنترنت وحاول مرة ثانية.");
+        return;
+      }
+      src = r.blob; qrP = Promise.resolve(r.qr);
+    } else qrP = readQRFromFile(file);
+    editPendingQR = qrP;
+    setEditQrStatus("wait", "⏳ جاري قراءة الباركود...");
+    const blob = await compressToFit(src);
+    editBlob = blob;
+    $("editPreviewImg").src = URL.createObjectURL(blob);
+    $("editPreviewImg").style.display = "";
+    let qr = null;
+    try { qr = await qrP; } catch (_) {}
+    if (qrP !== editPendingQR) return;
+    if (!qr) { setEditQrStatus("no", "📷 تم تغيير الصورة (ما انقرأ الباركود). تنحفظ لما تضغط حفظ."); return; }
+    // نعبّي الرقم الضريبي واسم البائع إذا كانت الخانات فاضية فقط
+    if (!$("editSellerVat").value.trim() && qr.vatNo) $("editSellerVat").value = qr.vatNo;
+    if (!$("editSellerName").value.trim() && qr.seller) $("editSellerName").value = qr.seller;
+    setEditQrStatus("ok", "✅ تم تغيير الصورة وقراءة الباركود" + (qr.seller ? " — " + escapeHTML(qr.seller) : "") + "<br><small>راجع البيانات ثم اضغط حفظ</small>");
+  } catch (e) { setEditQrStatus(null); alert("تعذر قراءة الملف، حاول مرة أخرى."); }
+}
+$("editFileCamera").onchange = onEditFileChosen;
+$("editFileGallery").onchange = onEditFileChosen;
+
 $("saveEditBtn").onclick = async function() {
-  if (!isAdmin || !editingId) return;
+  if (!editingId) return;
+  const resend = editMode === "resend";
+  if (!resend && !isAdmin) return;
+  const it = attachments.find(a => a.id === editingId) || {};
   const targets = [...pickers.edit];
   const date = $("editDate").value;
   const amount = Number($("editAmount").value);
   const note = $("editNote").value.trim();
+  const reqPid = $("editReq").value;
   if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
+  if (!reqPid && (it.reqPid || resend)) { alert("اختر مين طلب الفاتورة"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   const vatChoice = vatSel("edit");
@@ -1748,35 +2057,99 @@ $("saveEditBtn").onclick = async function() {
   const sp = computeSplit("edit");
   if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
+  let qr = null;
+  if (editBlob && editPendingQR) { try { qr = await Promise.race([editPendingQR, new Promise(r => setTimeout(() => r(null), 6000))]); } catch (_) {} }
   let sellerInfo = null;
   if (vatChoice === "yes") {
+    if (qr && !$("editSellerVat").value.trim() && !$("editSellerName").value.trim()) setSeller("edit", qr.vatNo, qr.seller);
     sellerInfo = readSeller("edit");
     if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
   }
   if (!confirmIfDuplicate(date, amount, editingId)) return;
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
-  if (sellerInfo) {
-    const it = attachments.find(a => a.id === editingId) || {};
-    const old = ocrOf(it);
-    const same = old && old.vatNo === sellerInfo.vatNo && old.seller === sellerInfo.seller;
-    upd.ocr = same ? { ...it.ocr, review: false }
-      : { ...(old || {}), key: ocrKey(it), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: "manual", review: false };
-  }
-  const btn = this;
+  const btn = this, label = btn.textContent;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  // صورة جديدة (مدراء)
+  let newKey = null;
+  if (editBlob && isAdmin) {
+    try {
+      const imageUrl = await blobToDataURL(editBlob);
+      if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
+      upd.imageUrl = imageUrl;
+      newKey = String(imageUrl.length);
+    } catch (e) { alert("حدث خطأ في الصورة: " + e.message); btn.disabled = false; btn.textContent = label; return; }
+  }
+  const old = ocrOf(it);
+  if (sellerInfo) {
+    const same = !newKey && old && old.vatNo === sellerInfo.vatNo && old.seller === sellerInfo.seller;
+    const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
+    upd.ocr = same ? { ...it.ocr, review: false }
+      : { ...(old || {}), key: newKey || ocrKey(it), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual", review: false };
+  } else if (newKey && qr) {
+    upd.ocr = { key: newKey, vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
+  }
+  // الحالة: إعادة الإرسال أو تغيير الشخص المطلوب منه = ترجع بانتظار الاعتماد
+  if (resend) {
+    Object.assign(upd, { status: "pending", statusNote: "", statusBy: "", statusByPid: "", statusAt: Date.now(), resentAt: Date.now(), lastRejectNote: it.statusNote || "" });
+  } else if (reqPid && reqPid !== (it.reqPid || "")) {
+    Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "", status: "pending", statusNote: "", statusBy: "", statusByPid: "", statusAt: Date.now() });
+  }
   // التعديل ينطبق على الجدول فوراً، وتأكيد السيرفر يجي بالخلفية بدون ما تعلق النافذة
   let p;
   try {
     p = updateDoc(doc(firestore, "invoice_attachments", editingId), upd);
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
-    btn.disabled = false; btn.textContent = "حفظ التعديل";
+    btn.disabled = false; btn.textContent = label;
     return;
   }
   closeEditModal();
-  btn.disabled = false; btn.textContent = "حفظ التعديل";
-  p.catch(e => alert("لم يُحفظ التعديل على السيرفر: " + e.message));
+  btn.disabled = false; btn.textContent = label;
+  p.then(() => { if (resend) alert("✅ تم إرسال الفاتورة مرة ثانية للاعتماد"); })
+   .catch(e => alert("لم يُحفظ التعديل على السيرفر: " + e.message));
 };
+
+/* ---------- اعتماد / رفض (الشخص المطلوب منه) ---------- */
+function openDecide(id) {
+  const it = attachments.find(a => a.id === id);
+  if (!it || !waitingForMe(it)) return;
+  apvId = id;
+  const url = escapeHTML(it.imageUrl || "");
+  $("apvDetails").innerHTML =
+    `<div>👤 رفعها: <b>${escapeHTML(empLabel(it))}</b></div>` +
+    `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
+    `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b>${it.vat === true ? " (شامل الضريبة)" : ""}</div>` +
+    (it.note ? `<div>📝 ${escapeHTML(it.note)}</div>` : "") +
+    (it.lastRejectNote ? `<div style="color:#7f1d1d">↩️ رُفضت قبل كذا: ${escapeHTML(it.lastRejectNote)}</div>` : "") +
+    (it.imageUrl ? `<img src="${url}" alt="الفاتورة" data-url="${url}" data-title="${escapeHTML(itemTargets(it).join(" + "))}">` : "");
+  $("apvNote").value = "";
+  $("apvModal").classList.add("open");
+}
+const closeApv = () => { $("apvModal").classList.remove("open"); apvId = null; };
+$("closeApvBtn").onclick = closeApv;
+$("apvDetails").addEventListener("click", e => {
+  const img = e.target.closest("img[data-url]");
+  if (img) openImageViewer(img.dataset.url, img.dataset.title);
+});
+async function decide(status) {
+  const it = attachments.find(a => a.id === apvId);
+  if (!it || !waitingForMe(it)) { closeApv(); return; }
+  const note = $("apvNote").value.trim();
+  if (status === "rejected" && !note) { alert("اكتب سبب الرفض في الملاحظة"); $("apvNote").focus(); return; }
+  const btns = [$("approveBtn"), $("rejectBtn")];
+  btns.forEach(b => b.disabled = true);
+  try {
+    await updateDoc(doc(firestore, "invoice_attachments", apvId), {
+      status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || "المدير", statusByPid: myPid()
+    });
+    closeApv();
+  } catch (e) {
+    console.error(e);
+    alert(e.code === "permission-denied" ? "تعذر الحفظ: ما عندك صلاحية (تأكد إن قواعد Firebase محدّثة)." : "تعذر الحفظ: " + e.message);
+  } finally { btns.forEach(b => b.disabled = false); }
+}
+$("approveBtn").onclick = () => decide("approved");
+$("rejectBtn").onclick = () => decide("rejected");
 
 /* ---------- عرض الصورة ---------- */
 function openImageViewer(url, title) {
@@ -1789,7 +2162,7 @@ const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal")];
+const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal")];
 allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
@@ -2064,9 +2437,9 @@ $("exportBtn").onclick = async function() {
     const wb = new ExcelJS.Workbook();
     wb.creator = "شركة غسان القابضة";
     const ws = wb.addWorksheet("الفواتير", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
-    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 42 }];
+    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 42 }, { width: 20 }, { width: 18 }, { width: 34 }];
 
-    ws.mergeCells("A1:G1");
+    ws.mergeCells("A1:J1");
     const t = ws.getCell("A1");
     t.value = "شركة غسان القابضة";
     t.font = { name: "Arial", size: 20, bold: true, color: { argb: "FFFFFFFF" } };
@@ -2080,8 +2453,9 @@ $("exportBtn").onclick = async function() {
       : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
     const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
     const addLbl = addedLabel() ? " - " + addedLabel() : "";
-    const filterLabel = (filterProj === "all" ? empPart : `${empPart} - ${filterProj}`) + vatPartLbl + addLbl;
-    ws.mergeCells("A2:G2");
+    const stLbl = statusLabel() ? " - " + statusLabel() : "";
+    const filterLabel = (filterProj === "all" ? empPart : `${empPart} - ${filterProj}`) + vatPartLbl + stLbl + addLbl;
+    ws.mergeCells("A2:J2");
     const s = ws.getCell("A2");
     s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
     s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
@@ -2089,7 +2463,7 @@ $("exportBtn").onclick = async function() {
     s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
     ws.getRow(2).height = 26;
 
-    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة"];
+    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة", "طلبها", "الحالة", "ملاحظة الاعتماد"];
     const hr = ws.getRow(3);
     headers.forEach((h, i) => {
       const c = hr.getCell(i + 1);
@@ -2116,8 +2490,9 @@ $("exportBtn").onclick = async function() {
       const a = r.a;
       let note = a.note || "";
       if (r.n > 1) note += (note ? " — " : "") + `حصة من فاتورة بمبلغ ${money2(Number(a.amount) || 0)} مقسّمة على ${r.n} مشاريع`;
-      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note]);
-      row.height = Math.max(24, Math.ceil(note.length / 36) * 18 + 8);
+      const apvNote = a.statusNote ? a.statusNote + (a.statusBy ? " — " + a.statusBy : "") : "";
+      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note, reqLabel(a), statusTxt(a) ? statusTxt(a).slice(2) : "", apvNote]);
+      row.height = Math.max(24, Math.ceil(Math.max(note.length / 36, apvNote.length / 30)) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
         c.border = border;
@@ -2129,7 +2504,7 @@ $("exportBtn").onclick = async function() {
     });
     total = r2(total); vatTotal = r2(vatTotal); grossTotal = r2(grossTotal);
 
-    const tr = ws.addRow(["الإجمالي", "", "", total, "", vatTotal, `عدد الفواتير: ${list.length}`]);
+    const tr = ws.addRow(["الإجمالي", "", "", total, "", vatTotal, `عدد الفواتير: ${list.length}`, "", "", ""]);
     ws.mergeCells(`A${tr.number}:C${tr.number}`);
     tr.height = 30;
     tr.eachCell({ includeEmpty: true }, (c, col) => {
@@ -2157,7 +2532,7 @@ $("exportBtn").onclick = async function() {
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `ارشيف_الفواتير_${(isAdmin && filterEmp === "all" && filterProj === "all" && !vatPartLbl && !addLbl) ? "الكل" : filterLabel}_${localDate()}.xlsx`;
+    link.download = `ارشيف_الفواتير_${(isAdmin && filterEmp === "all" && filterProj === "all" && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : filterLabel}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -2198,6 +2573,7 @@ async function buildInvoiceCanvas(item, footer, W, H) {
       const lines = [`المشروع: ${proj}`, `التاريخ: ${item.date || "-"}   |   المبلغ: ${money(item.amount)}`];
       if (item.vat === true) { const pv = vatPart(item.amount); lines.push(`شامل الضريبة   |   الضريبة (15%): ${money(pv)}   |   قبل الضريبة: ${money(r2((Number(item.amount) || 0) - pv))}`); }
       lines.push(`الموظف: ${empLabel(item)}`);
+      if (reqLabel(item)) lines.push(`طلبها: ${reqLabel(item)}${statusTxt(item) ? "   |   الحالة: " + statusTxt(item).slice(2) : ""}`);
       if (item.note) lines.push(`الملاحظة: ${item.note}`);
       let y = 150;
       lines.forEach(l => wrapLines(ctx, l, W - 100).forEach(r => { ctx.fillText(r, W - 50, y); y += 46; }));
