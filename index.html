@@ -1596,7 +1596,7 @@ const blobToDataURL = blob => new Promise((res, rej) => {
 
 /* ---------- تنبيه الفاتورة المكررة (نفس المبلغ ونفس التاريخ) ---------- */
 function confirmIfDuplicate(date, amount, excludeId) {
-  if (!isAdmin) return true; // التنبيه للمدير فقط
+  // المدير يتنبه على كل الفواتير، والموظف على فواتيره هو (لأنه ما يحمّل إلا فواتيره)
   const cents = Math.round(amount * 100);
   const dups = attachments.filter(a => a.id !== excludeId && a.date === date && Math.round((Number(a.amount) || 0) * 100) === cents);
   if (!dups.length) return true;
