@@ -72,6 +72,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .vat-info b{font-weight:800}.vat-info b.v{color:#15803d}
 .vat-tag{color:#15803d;font-weight:700;font-size:12px}
 .autofill{background:#e8f6ee !important;border-color:#15803d !important}
+.seller-box{margin-top:-4px}.seller-box .row2{margin-bottom:0}
 .vat-radio.autofill{border-radius:10px;padding:2px}
 .qr-status{margin-top:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:700}
 .qr-status.ok{background:#e8f6ee;border:1px solid #9fd3b4;color:#14532d}
@@ -418,6 +419,18 @@ input[type=date]{min-width:0;width:100%}
       </div>
       <div class="vat-info" id="attVatInfo" style="display:none"></div>
     </div>
+    <div class="seller-box" id="attSellerBox" style="display:none">
+      <div class="row2">
+        <div class="field">
+          <label>الرقم الضريبي للبائع *</label>
+          <input id="attSellerVat" type="text" inputmode="numeric" maxlength="15" placeholder="15 رقم" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>اسم البائع *</label>
+          <input id="attSellerName" type="text" placeholder="اسم المؤسسة / الشركة" autocomplete="off">
+        </div>
+      </div>
+    </div>
 
     <div class="field">
       <label>الملاحظة / البيان</label>
@@ -465,6 +478,18 @@ input[type=date]{min-width:0;width:100%}
         <label class="vr"><input type="radio" name="editVat" value="no"> لا</label>
       </div>
       <div class="vat-info" id="editVatInfo" style="display:none"></div>
+    </div>
+    <div class="seller-box" id="editSellerBox" style="display:none">
+      <div class="row2">
+        <div class="field">
+          <label>الرقم الضريبي للبائع *</label>
+          <input id="editSellerVat" type="text" inputmode="numeric" maxlength="15" placeholder="15 رقم" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>اسم البائع *</label>
+          <input id="editSellerName" type="text" placeholder="اسم المؤسسة / الشركة" autocomplete="off">
+        </div>
+      </div>
     </div>
 
     <div class="field">
@@ -701,9 +726,23 @@ function renderVatInfo(k) {
 function setVatRadios(k, val) {
   document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.checked = (val === "yes" && r.value === "yes") || (val === "no" && r.value === "no"));
   renderVatInfo(k);
+  showSellerBox(k);
+}
+// خانات الرقم الضريبي واسم البائع تظهر لفواتير الضريبة فقط
+function showSellerBox(k) { $(k + "SellerBox").style.display = vatSel(k) === "yes" ? "" : "none"; }
+function setSeller(k, vatNo, name) { $(k + "SellerVat").value = vatNo || ""; $(k + "SellerName").value = name || ""; }
+// يرجّع {vatNo, seller} أو رسالة خطأ
+function readSeller(k) {
+  const vatNo = toLatinDigits($(k + "SellerVat").value).replace(/\D/g, "");
+  const seller = $(k + "SellerName").value.trim();
+  if (!vatNo) return { err: "اكتب الرقم الضريبي للبائع" };
+  if (vatNo.length !== 15) return { err: "الرقم الضريبي للبائع لازم يكون 15 رقم" };
+  if (vatNo === OWN_VAT) return { err: "هذا الرقم الضريبي حق شركة غسان، اكتب رقم البائع" };
+  if (!seller) return { err: "اكتب اسم البائع" };
+  return { vatNo, seller };
 }
 ["att", "edit"].forEach(k => {
-  document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => renderVatInfo(k)));
+  document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => { renderVatInfo(k); showSellerBox(k); }));
   $(k === "att" ? "attAmount" : "editAmount").addEventListener("input", () => renderVatInfo(k));
 });
 const empLabel = i => (!i.empCode || i.empCode === "admin") ? "المدير" : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
@@ -1456,6 +1495,7 @@ function resetAddForm() {
   $("attDate").value = "";
   $("attAmount").value = "";
   setVatRadios("att", "");
+  setSeller("att", "", "");
   renderSplit("add");
   $("attNote").value = "";
   fileCamera.value = ""; fileGallery.value = "";
@@ -1618,6 +1658,15 @@ $("saveAttachmentBtn").onclick = async function() {
   const vatChoice = vatSel("att");
   if (!vatChoice) { alert("اختر هل المبلغ شامل الضريبة (نعم أو لا)"); return; }
   if (!selectedBlob) { alert("يرجى إرفاق صورة الفاتورة"); return; }
+  let qr = null;
+  if (pendingQR) { try { qr = await Promise.race([pendingQR, new Promise(r => setTimeout(() => r(null), 6000))]); } catch (_) {} }
+  let sellerInfo = null;
+  if (vatChoice === "yes") {
+    // لو الباركود انقرأ والخانات لسه فاضية، نعبيها منه
+    if (qr && !$("attSellerVat").value.trim() && !$("attSellerName").value.trim()) setSeller("att", qr.vatNo, qr.seller);
+    sellerInfo = readSeller("att");
+    if (sellerInfo.err) { alert(sellerInfo.err); $("attSellerBox").scrollIntoView({ block: "center" }); return; }
+  }
   if (!auth.currentUser) { alert("يرجى تسجيل الدخول أولاً"); return; }
   const sp = computeSplit("add");
   if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
@@ -1641,9 +1690,10 @@ $("saveAttachmentBtn").onclick = async function() {
       empName: name,
       createdBy: auth.currentUser.uid
     };
-    let qr = null;
-    if (pendingQR) { try { qr = await Promise.race([pendingQR, new Promise(r => setTimeout(() => r(null), 6000))]); } catch (_) {} }
-    if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
+    if (sellerInfo) {
+      const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
+      rec.ocr = { key: String(imageUrl.length), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual" };
+    } else if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
     try { await addDoc(collection(firestore, "invoice_attachments"), rec); }
     catch (e) {
       if (!rec.ocr) throw e;
@@ -1674,6 +1724,8 @@ function openEdit(id) {
   $("editDate").value = item.date || localDate();
   $("editAmount").value = item.amount ?? "";
   setVatRadios("edit", item.vat === true ? "yes" : item.vat === false ? "no" : "");
+  const eo = ocrOf(item);
+  setSeller("edit", eo && eo.vatNo, eo && eo.seller);
   renderSplit("edit");
   $("editNote").value = item.note || "";
   $("editModal").classList.add("open");
@@ -1696,13 +1748,26 @@ $("saveEditBtn").onclick = async function() {
   const sp = computeSplit("edit");
   if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
+  let sellerInfo = null;
+  if (vatChoice === "yes") {
+    sellerInfo = readSeller("edit");
+    if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
+  }
   if (!confirmIfDuplicate(date, amount, editingId)) return;
+  const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
+  if (sellerInfo) {
+    const it = attachments.find(a => a.id === editingId) || {};
+    const old = ocrOf(it);
+    const same = old && old.vatNo === sellerInfo.vatNo && old.seller === sellerInfo.seller;
+    upd.ocr = same ? { ...it.ocr, review: false }
+      : { ...(old || {}), key: ocrKey(it), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: "manual", review: false };
+  }
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   // التعديل ينطبق على الجدول فوراً، وتأكيد السيرفر يجي بالخلفية بدون ما تعلق النافذة
   let p;
   try {
-    p = updateDoc(doc(firestore, "invoice_attachments", editingId), { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note });
+    p = updateDoc(doc(firestore, "invoice_attachments", editingId), upd);
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
     btn.disabled = false; btn.textContent = "حفظ التعديل";
@@ -1843,7 +1908,7 @@ function qrDate(t) {
   return "";
 }
 function clearAutofill() {
-  ["attDate", "attAmount", "attNote"].forEach(id => $(id).classList.remove("autofill"));
+  ["attDate", "attAmount", "attNote", "attSellerVat", "attSellerName"].forEach(id => $(id).classList.remove("autofill"));
   document.querySelector("#addModal .vat-radio").classList.remove("autofill");
 }
 function setQrStatus(kind, html) {
@@ -1871,9 +1936,11 @@ async function autofillFromQR(p) {
     document.querySelector("#addModal .vat-radio").classList.add("autofill");
   }
   if (qr.seller && !$("attNote").value.trim()) { $("attNote").value = qr.seller; $("attNote").classList.add("autofill"); }
+  if (qr.vatNo) { $("attSellerVat").value = qr.vatNo; $("attSellerVat").classList.add("autofill"); }
+  if (qr.seller) { $("attSellerName").value = qr.seller; $("attSellerName").classList.add("autofill"); }
   setQrStatus("ok", "✅ تمت القراءة من الباركود" + (qr.seller ? " — " + escapeHTML(qr.seller) : "") + "<br><small>راجع الخانات الخضراء واختر المشروع، ثم احفظ</small>");
 }
-["attDate", "attAmount", "attNote"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("autofill")));
+["attDate", "attAmount", "attNote", "attSellerVat", "attSellerName"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("autofill")));
 document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListener("change", () => document.querySelector("#addModal .vat-radio").classList.remove("autofill")));
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
