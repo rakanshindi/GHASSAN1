@@ -1529,7 +1529,7 @@ async function pdfToImage(file) {
     const ctx = cv.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    if (!qr) { try { const d = scanQR(cv); if (d) qr = parseZatcaQR(d); } catch (_) {} }
+    if (!qr) { try { const d = await scanQR(cv); if (d) qr = parseZatcaQR(d); } catch (_) {} }
     pages.push(cv);
   }
   const W = Math.max(...pages.map(c => c.width));
@@ -1780,28 +1780,40 @@ function parseZatcaQR(data) {
   } catch (_) {}
   return null;
 }
-function scanQR(img) {
+async function scanQR(img) {
+  // 1) قارئ الجوال نفسه إذا متوفر (أندرويد/كروم) — أقوى مع الباركود الكثيف
+  try {
+    if ("BarcodeDetector" in window) {
+      const bd = new BarcodeDetector({ formats: ["qr_code"] });
+      const codes = await bd.detect(img);
+      const c = codes.find(x => x.rawValue);
+      if (c) return c.rawValue;
+    }
+  } catch (_) {}
   if (typeof jsQR === "undefined") return null;
   const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
   const cv = document.createElement("canvas");
   const ctx = cv.getContext("2d", { willReadFrequently: true });
-  const tryRegion = (x, y, w, h, outW) => {
-    const sc = Math.min(1.5, outW / w);
+  const tryRegion = (x, y, w, h, maxSide) => {
+    const sc = Math.min(1.5, maxSide / Math.max(w, h));
     cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
     const d = ctx.getImageData(0, 0, cv.width, cv.height);
     const r = jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
     return r && r.data ? r.data : null;
   };
-  // الصورة كاملة، ثم أجزاء متداخلة بدقة أعلى عشان الباركود الصغير
-  let r = tryRegion(0, 0, W, H, Math.min(W, 1600));
+  // 2) الصورة كاملة بدقة متوسطة (سريع)، ثم بدقة عالية للباركود الكثيف (الفاتورة الإلكترونية المرحلة الثانية)
+  let r = tryRegion(0, 0, W, H, 1600);
   if (r) return r;
+  if (Math.max(W, H) > 1600) { r = tryRegion(0, 0, W, H, 3000); if (r) return r; }
+  // 3) أجزاء متداخلة بدقتها الأصلية عشان الباركود الصغير أو المائل
   for (const n of [2, 3]) {
-    const w = Math.ceil(W / n * 1.4), h = Math.ceil(H / n * 1.4);
+    const w = Math.min(W, Math.ceil(W / n * 1.4)), h = Math.min(H, Math.ceil(H / n * 1.4));
     for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
       const x = Math.min(W - w, Math.max(0, Math.round(gx * W / n - (w - W / n) / 2)));
       const y = Math.min(H - h, Math.max(0, Math.round(gy * H / n - (h - H / n) / 2)));
-      r = tryRegion(Math.max(0, x), Math.max(0, y), Math.min(w, W), Math.min(h, H), 1400);
+      r = tryRegion(Math.max(0, x), Math.max(0, y), w, h, 2200);
       if (r) return r;
     }
   }
@@ -1811,7 +1823,7 @@ async function readQRFromFile(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const data = scanQR(img);
+    const data = await scanQR(img);
     return data ? parseZatcaQR(data) : null;
   } catch (_) { return null; }
   finally { URL.revokeObjectURL(url); }
