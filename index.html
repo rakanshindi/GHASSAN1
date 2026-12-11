@@ -373,7 +373,7 @@ input[type=date]{min-width:0;width:100%}
         <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
         <option value="date_desc">📅 التاريخ: الأحدث أولاً</option>
         <option value="date_asc">📅 التاريخ: الأقدم أولاً</option>
-        <option value="range">📅 تاريخ الفاتورة: من تاريخ إلى تاريخ</option>
+        <option value="range">📅 تاريخ الإضافة: من تاريخ إلى تاريخ</option>
       </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
@@ -1163,16 +1163,18 @@ function updateProjFilter() {
     names.map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
   $("projFilter").value = filterProj;
 }
-/* ---------- فلتر تاريخ الإضافة ---------- */
+/* ---------- فلتر تاريخ الفاتورة (اليوم، أمس، من إلى، الشهور) + من إلى في قائمة الترتيب حسب تاريخ الإضافة ---------- */
 const AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 // يوم رفع الفاتورة على الموقع (YYYY-MM-DD)، والقديمة بدون وقت رفع تنحسب على تاريخ الفاتورة
 const addedDay = i => i.createdAt ? new Date(i.createdAt).toLocaleDateString("en-CA") : String(i.date || "").slice(0, 10);
+// التاريخ المكتوب على الفاتورة نفسها
+const invDay = i => String(i.date || "").slice(0, 10);
 const dayShift = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
 function updateAddedFilter() {
-  const months = [...new Set(attachments.map(i => addedDay(i).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  const months = [...new Set(attachments.map(i => invDay(i).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
   if (filterAdded.startsWith("m:") && !months.includes(filterAdded.slice(2))) filterAdded = "all";
   $("addedFilter").innerHTML =
-    `<option value="all">🗓️ تاريخ الإضافة: الكل</option>` +
+    `<option value="all">🗓️ تاريخ الفاتورة: الكل</option>` +
     `<option value="today">اليوم</option><option value="yesterday">أمس</option>` +
     `<option value="range">📅 من تاريخ إلى تاريخ</option>` +
     months.map(m => `<option value="m:${m}">${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join("");
@@ -1180,26 +1182,26 @@ function updateAddedFilter() {
 }
 function filterByAdded(list) {
   if (filterAdded === "all") return list;
-  if (filterAdded === "today") { const t = dayShift(0); return list.filter(i => addedDay(i) === t); }
-  if (filterAdded === "yesterday") { const y = dayShift(-1); return list.filter(i => addedDay(i) === y); }
+  if (filterAdded === "today") { const t = dayShift(0); return list.filter(i => invDay(i) === t); }
+  if (filterAdded === "yesterday") { const y = dayShift(-1); return list.filter(i => invDay(i) === y); }
   if (filterAdded === "range") {
     let f = $("rangeFrom").value, t = $("rangeTo").value;
     if (f && t && f > t) [f, t] = [t, f];
-    // من قائمة الترتيب: حسب تاريخ الفاتورة نفسها، ومن قائمة تاريخ الإضافة: حسب يوم رفعها
-    const dayOf = rangeViaSort ? (i => String(i.date || "").slice(0, 10)) : addedDay;
+    // من قائمة الترتيب (آخر إضافة): حسب يوم إضافة الفاتورة للموقع، ومن قائمة تاريخ الفاتورة: حسب تاريخ الفاتورة نفسها
+    const dayOf = rangeViaSort ? addedDay : invDay;
     return list.filter(i => { const d = dayOf(i); return d && (!f || d >= f) && (!t || d <= t); });
   }
-  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return list.filter(i => addedDay(i).startsWith(m)); }
+  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return list.filter(i => invDay(i).startsWith(m)); }
   return list;
 }
 function addedLabel() {
-  if (filterAdded === "today") return "أضيفت اليوم";
-  if (filterAdded === "yesterday") return "أضيفت أمس";
+  if (filterAdded === "today") return "تاريخ الفاتورة اليوم";
+  if (filterAdded === "yesterday") return "تاريخ الفاتورة أمس";
   if (filterAdded === "range") {
     const f = $("rangeFrom").value, t = $("rangeTo").value;
-    return f || t ? `${rangeViaSort ? "تاريخ الفاتورة" : "أضيفت"} ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
+    return f || t ? `${rangeViaSort ? "أضيفت" : "تاريخ الفاتورة"} ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
   }
-  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return `أضيفت في ${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`; }
+  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return `فواتير ${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`; }
   return "";
 }
 $("addedFilter").onchange = function() {
