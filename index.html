@@ -362,6 +362,10 @@ input[type=date]{min-width:0;width:100%}
         <option value="approved">✅ معتمدة</option>
         <option value="rejected">❌ مرفوضة</option>
       </select>
+      <select id="dateBasis" class="select-input">
+        <option value="added">⏱️ حسب تاريخ الإضافة</option>
+        <option value="inv">📅 حسب تاريخ الفاتورة</option>
+      </select>
       <select id="addedFilter" class="select-input"></select>
       <div class="range-box" id="rangeBox">
         <span>من</span><input type="date" id="rangeFrom">
@@ -369,11 +373,8 @@ input[type=date]{min-width:0;width:100%}
       </div>
       <button class="btn secondary sm" id="dupBtn" style="display:none">🔎 المكرر</button>
       <select id="sortSelect" class="select-input">
-        <option value="added_desc">⏱️ آخر إضافة أولاً</option>
-        <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
-        <option value="date_desc">📅 التاريخ: الأحدث أولاً</option>
-        <option value="date_asc">📅 التاريخ: الأقدم أولاً</option>
-        <option value="range">📅 تاريخ الإضافة: من تاريخ إلى تاريخ</option>
+        <option value="desc">⬇️ من الأجدد للأقدم</option>
+        <option value="asc">⬆️ من الأقدم للأجدد</option>
       </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
@@ -756,7 +757,8 @@ let filterEmp = "all";
 let filterProj = "all";
 let filterVat = "all";
 let filterAdded = "all";
-let sortMode = "added_desc", rangeViaSort = false;
+// dateBasis: على أي تاريخ يشتغل الفلتر والترتيب (added = تاريخ الإضافة، inv = تاريخ الفاتورة)
+let dateBasis = "added", sortDir = "desc";
 let editingId = null;
 let editingEmpOld = null;
 /* الاعتماد: كل شخص له رقم ثابت (pid) ما يتغير لو تغيّر رقمه السري، والمدير (البريد) رقمه "admin" */
@@ -946,7 +948,8 @@ function applyRole(admin, code) {
   $("meBtn").style.display = code ? "" : "none";
   filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
-  sortMode = "added_desc"; $("sortSelect").value = sortMode;
+  dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
+  sortDir = "desc"; $("sortSelect").value = sortDir;
   filterStatus = "all"; $("statusFilter").value = "all";
   updateBadge();
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
@@ -1170,11 +1173,13 @@ const addedDay = i => i.createdAt ? new Date(i.createdAt).toLocaleDateString("en
 // التاريخ المكتوب على الفاتورة نفسها
 const invDay = i => String(i.date || "").slice(0, 10);
 const dayShift = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
+const dayOfBasis = i => dateBasis === "inv" ? invDay(i) : addedDay(i);
+const basisWord = () => dateBasis === "inv" ? "تاريخ الفاتورة" : "تاريخ الإضافة";
 function updateAddedFilter() {
-  const months = [...new Set(attachments.map(i => invDay(i).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  const months = [...new Set(attachments.map(i => dayOfBasis(i).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
   if (filterAdded.startsWith("m:") && !months.includes(filterAdded.slice(2))) filterAdded = "all";
   $("addedFilter").innerHTML =
-    `<option value="all">🗓️ تاريخ الفاتورة: الكل</option>` +
+    `<option value="all">🗓️ ${basisWord()}: الكل</option>` +
     `<option value="today">اليوم</option><option value="yesterday">أمس</option>` +
     `<option value="range">📅 من تاريخ إلى تاريخ</option>` +
     months.map(m => `<option value="m:${m}">${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join("");
@@ -1182,32 +1187,34 @@ function updateAddedFilter() {
 }
 function filterByAdded(list) {
   if (filterAdded === "all") return list;
-  if (filterAdded === "today") { const t = dayShift(0); return list.filter(i => invDay(i) === t); }
-  if (filterAdded === "yesterday") { const y = dayShift(-1); return list.filter(i => invDay(i) === y); }
+  if (filterAdded === "today") { const t = dayShift(0); return list.filter(i => dayOfBasis(i) === t); }
+  if (filterAdded === "yesterday") { const y = dayShift(-1); return list.filter(i => dayOfBasis(i) === y); }
   if (filterAdded === "range") {
     let f = $("rangeFrom").value, t = $("rangeTo").value;
     if (f && t && f > t) [f, t] = [t, f];
-    // من قائمة الترتيب (آخر إضافة): حسب يوم إضافة الفاتورة للموقع، ومن قائمة تاريخ الفاتورة: حسب تاريخ الفاتورة نفسها
-    const dayOf = rangeViaSort ? addedDay : invDay;
-    return list.filter(i => { const d = dayOf(i); return d && (!f || d >= f) && (!t || d <= t); });
+    return list.filter(i => { const d = dayOfBasis(i); return d && (!f || d >= f) && (!t || d <= t); });
   }
-  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return list.filter(i => invDay(i).startsWith(m)); }
+  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return list.filter(i => dayOfBasis(i).startsWith(m)); }
   return list;
 }
 function addedLabel() {
-  if (filterAdded === "today") return "تاريخ الفاتورة اليوم";
-  if (filterAdded === "yesterday") return "تاريخ الفاتورة أمس";
+  const w = dateBasis === "inv" ? "تاريخ الفاتورة" : "أضيفت";
+  if (filterAdded === "today") return w + " اليوم";
+  if (filterAdded === "yesterday") return w + " أمس";
   if (filterAdded === "range") {
     const f = $("rangeFrom").value, t = $("rangeTo").value;
-    return f || t ? `${rangeViaSort ? "أضيفت" : "تاريخ الفاتورة"} ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
+    return f || t ? `${w} ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
   }
-  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return `فواتير ${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`; }
+  if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return `${w} ${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`; }
   return "";
 }
+$("dateBasis").onchange = function() {
+  dateBasis = this.value;
+  updateAddedFilter();
+  renderTable();
+};
 $("addedFilter").onchange = function() {
   filterAdded = this.value;
-  rangeViaSort = false;
-  if (filterAdded !== "range" && $("sortSelect").value === "range") $("sortSelect").value = sortMode;
   $("rangeBox").style.display = filterAdded === "range" ? "flex" : "none";
   renderTable();
 };
@@ -1608,12 +1615,10 @@ function listenToAttachments() {
 
 const sortList = l => [...l].sort((a, b) => {
   const ca = a.createdAt || 0, cb = b.createdAt || 0;
-  switch (sortMode) {
-    case "added_asc": return ca - cb;
-    case "date_desc": return String(b.date || "").localeCompare(String(a.date || "")) || cb - ca;
-    case "date_asc": return String(a.date || "").localeCompare(String(b.date || "")) || ca - cb;
-    default: return cb - ca;
-  }
+  const d = dateBasis === "inv"
+    ? String(a.date || "").localeCompare(String(b.date || "")) || ca - cb
+    : ca - cb;
+  return sortDir === "asc" ? d : -d;
 });
 $("dupBtn").onclick = function() {
   filterDup = !filterDup;
@@ -1626,17 +1631,7 @@ $("dupBtn").onclick = function() {
   }
   renderTable();
 };
-$("sortSelect").onchange = function() {
-  if (this.value === "range") {   // من تاريخ إلى تاريخ (تاريخ الإضافة) والترتيب: آخر إضافة أولاً
-    sortMode = "added_desc"; filterAdded = "range"; rangeViaSort = true;
-    $("addedFilter").value = "range"; $("rangeBox").style.display = "flex";
-  } else {
-    sortMode = this.value;
-    if (rangeViaSort && filterAdded === "range") { filterAdded = "all"; $("addedFilter").value = "all"; $("rangeBox").style.display = "none"; }
-    rangeViaSort = false;
-  }
-  renderTable();
-};
+$("sortSelect").onchange = function() { sortDir = this.value; renderTable(); };
 
 function getFiltered() {
   let list = attachments;
