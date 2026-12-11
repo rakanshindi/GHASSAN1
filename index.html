@@ -373,7 +373,7 @@ input[type=date]{min-width:0;width:100%}
         <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
         <option value="date_desc">📅 التاريخ: الأحدث أولاً</option>
         <option value="date_asc">📅 التاريخ: الأقدم أولاً</option>
-        <option value="range">📅 أضيفت من تاريخ إلى تاريخ</option>
+        <option value="range">📅 تاريخ الفاتورة: من تاريخ إلى تاريخ</option>
       </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
@@ -1185,7 +1185,9 @@ function filterByAdded(list) {
   if (filterAdded === "range") {
     let f = $("rangeFrom").value, t = $("rangeTo").value;
     if (f && t && f > t) [f, t] = [t, f];
-    return list.filter(i => { const d = addedDay(i); return d && (!f || d >= f) && (!t || d <= t); });
+    // من قائمة الترتيب: حسب تاريخ الفاتورة نفسها، ومن قائمة تاريخ الإضافة: حسب يوم رفعها
+    const dayOf = rangeViaSort ? (i => String(i.date || "").slice(0, 10)) : addedDay;
+    return list.filter(i => { const d = dayOf(i); return d && (!f || d >= f) && (!t || d <= t); });
   }
   if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return list.filter(i => addedDay(i).startsWith(m)); }
   return list;
@@ -1195,7 +1197,7 @@ function addedLabel() {
   if (filterAdded === "yesterday") return "أضيفت أمس";
   if (filterAdded === "range") {
     const f = $("rangeFrom").value, t = $("rangeTo").value;
-    return f || t ? `أضيفت ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
+    return f || t ? `${rangeViaSort ? "تاريخ الفاتورة" : "أضيفت"} ${f ? "من " + f : ""}${f && t ? " " : ""}${t ? "إلى " + t : ""}` : "";
   }
   if (filterAdded.startsWith("m:")) { const m = filterAdded.slice(2); return `أضيفت في ${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`; }
   return "";
