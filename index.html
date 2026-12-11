@@ -363,8 +363,8 @@ input[type=date]{min-width:0;width:100%}
         <option value="rejected">❌ مرفوضة</option>
       </select>
       <select id="dateBasis" class="select-input">
-        <option value="added">⏱️ حسب تاريخ الإضافة</option>
-        <option value="inv">📅 حسب تاريخ الفاتورة</option>
+        <option value="added">⏱️ تاريخ الإضافة</option>
+        <option value="inv">📅 تاريخ الفاتورة</option>
       </select>
       <select id="addedFilter" class="select-input"></select>
       <div class="range-box" id="rangeBox">
@@ -1179,7 +1179,7 @@ function updateAddedFilter() {
   const months = [...new Set(attachments.map(i => dayOfBasis(i).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
   if (filterAdded.startsWith("m:") && !months.includes(filterAdded.slice(2))) filterAdded = "all";
   $("addedFilter").innerHTML =
-    `<option value="all">🗓️ ${basisWord()}: الكل</option>` +
+    `<option value="all">🗓️ كل الأيام</option>` +
     `<option value="today">اليوم</option><option value="yesterday">أمس</option>` +
     `<option value="range">📅 من تاريخ إلى تاريخ</option>` +
     months.map(m => `<option value="m:${m}">${AR_MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join("");
