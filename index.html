@@ -683,6 +683,19 @@ input[type=date]{min-width:0;width:100%}
   </div>
 </div>
 
+<!-- نافذة: الملف جاهز (للجوال: الحفظ لازم يكون بضغطة) -->
+<div class="modal-backdrop" id="fileReadyModal">
+  <div class="modal" style="max-width:360px;text-align:center">
+    <div style="font-size:34px">📄</div>
+    <h2 style="margin:6px 0 4px">الملف جاهز</h2>
+    <div id="fileReadyName" style="font-size:13px;color:#6b5a2e;margin-bottom:14px;word-break:break-all"></div>
+    <div style="display:flex;justify-content:center;gap:10px">
+      <button type="button" class="btn sm" id="fileReadyBtn">💾 حفظ / مشاركة</button>
+      <button type="button" class="btn secondary sm" id="fileReadyClose">إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <!-- نافذة: عرض الصورة -->
 <div class="modal-backdrop" id="viewImageModal">
   <div class="modal img-viewer">
@@ -692,7 +705,7 @@ input[type=date]{min-width:0;width:100%}
     </div>
     <img id="fullImageView" src="" alt="الفاتورة">
     <div style="margin-top:14px;display:flex;justify-content:center;gap:10px">
-      <a id="downloadImgLink" class="btn blue sm" href="#" target="_blank" rel="noopener">فتح / تحميل الصورة ↗</a>
+      <button type="button" id="downloadImgLink" class="btn blue sm">💾 حفظ / مشاركة الصورة</button>
       <button class="btn secondary sm" id="closeViewModalBtn2">إغلاق</button>
     </div>
   </div>
@@ -701,7 +714,7 @@ input[type=date]{min-width:0;width:100%}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, setDoc, updateDoc, writeBatch, query, where, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, getDocFromCache, setDoc, updateDoc, writeBatch, query, where, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -1708,7 +1721,7 @@ $("attachmentsBody").addEventListener("click", e => {
   if (!el) return;
   const act = el.dataset.act;
   if (act === "view") viewInvoiceImage(el.dataset.id, el.dataset.title);
-  if (act === "pdf") downloadInvoicePdf(el.dataset.id);
+  if (act === "pdf") downloadInvoicePdf(el.dataset.id, el);
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
   if (act === "resend") openEdit(el.dataset.id, "resend");
   if (act === "decide") openDecide(el.dataset.id);
@@ -1887,7 +1900,10 @@ async function getImage(it) {
   if (it.imageUrl) return it.imageUrl;
   if (!it.hasImg) return "";
   if (imgCache.has(it.id)) return imgCache.get(it.id);
-  const s = await getDoc(doc(firestore, IMG_COL, it.id));
+  const r = doc(firestore, IMG_COL, it.id);
+  let s = null;
+  try { s = await getDocFromCache(r); } catch (_) {}   // من نسخة الجوال أول (فوري)
+  if (!s || !s.exists()) s = await getDoc(r);
   const data = s.exists() ? (s.data().data || "") : "";
   if (data) {
     imgCache.set(it.id, data);
@@ -2269,10 +2285,39 @@ $("approveBtn").onclick = () => decide("approved");
 $("rejectBtn").onclick = () => decide("rejected");
 
 /* ---------- عرض الصورة ---------- */
-function openImageViewer(url, title) {
+/* حفظ أو مشاركة ملف: في الجوال قائمة المشاركة (حفظ في الملفات/الصور، واتساب...)، وفي الكمبيوتر تحميل مباشر */
+const IS_MOB = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function saveOrShare(blob, fname) {
+  const file = new File([blob], fname, { type: blob.type });
+  if (IS_MOB && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: fname }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = fname;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
+}
+const dataUrlToBlob = d => { const [h, b] = d.split(","); const m = (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg";
+  const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: m }); };
+// الملف جاهز: في الكمبيوتر يتحمل مباشرة، وفي الجوال تطلع نافذة فيها زر الحفظ (لأن الجوال يمنع الحفظ بدون ضغطة)
+let readyFile = null;
+function fileReady(blob, fname) {
+  if (!IS_MOB) { saveOrShare(blob, fname); return; }
+  readyFile = { blob, fname };
+  $("fileReadyName").textContent = fname;
+  $("fileReadyModal").classList.add("open");
+}
+$("fileReadyBtn").onclick = () => { if (readyFile) saveOrShare(readyFile.blob, readyFile.fname); };
+$("fileReadyClose").onclick = () => { $("fileReadyModal").classList.remove("open"); readyFile = null; };
+let viewFull = "", viewName = "";
+function setDlBtn(ready) { const b = $("downloadImgLink"); b.disabled = !ready; b.textContent = ready ? "💾 حفظ / مشاركة الصورة" : "⏳ جاري تحميل الصورة..."; }
+$("downloadImgLink").onclick = () => { if (viewFull) saveOrShare(dataUrlToBlob(viewFull), viewName); };
+function openImageViewer(url, title, full) {
   $("fullImageView").src = url;
   $("viewModalTitle").textContent = "فاتورة: " + title;
-  $("downloadImgLink").href = url;
+  viewFull = full ? url : "";
+  setDlBtn(!!full);
   $("viewImageModal").classList.add("open");
 }
 // يفتح الصورة المصغرة فوراً، ثم يبدّلها بالكاملة أول ما توصل
@@ -2280,26 +2325,30 @@ let viewReq = 0;
 async function viewInvoiceImage(id, title) {
   const it = attachments.find(a => a.id === id);
   if (!it) return;
-  const my = ++viewReq;
-  openImageViewer(thumbOf(it), title || itemTargets(it).join(" + "));
-  if (it.imageUrl) return;
+  const my = ++viewReq, ttl = title || itemTargets(it).join(" + ");
+  viewName = `فاتورة_${itemTargets(it).join("+") || "بدون"}_${it.date || localDate()}.jpg`.replace(/[\\/:*?"<>|]/g, "-");
+  const cached = it.imageUrl || imgCache.get(it.id);
+  openImageViewer(cached || thumbOf(it), ttl, !!cached);
+  if (cached) return;
   $("viewModalTitle").textContent = "⏳ جاري تحميل الصورة...";
+  const slow = setTimeout(() => { if (my === viewReq && !viewFull) $("viewModalTitle").textContent = "⏳ التحميل بطيء... تأكد من الإنترنت"; }, 12000);
   try {
     const full = await getImage(it);
     if (my !== viewReq) return;
     if (!full) throw new Error("الصورة غير موجودة");
-    openImageViewer(full, title || itemTargets(it).join(" + "));
+    openImageViewer(full, ttl, true);
   } catch (e) {
     if (my !== viewReq) return;
     console.error(e);
     $("viewModalTitle").textContent = "تعذر تحميل الصورة، تأكد من الاتصال";
-  }
+    setDlBtn(false); $("downloadImgLink").textContent = "الصورة غير متوفرة";
+  } finally { clearTimeout(slow); }
 }
 const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-const allModals = [addModal, $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal")];
+const allModals = [addModal, $("fileReadyModal"), $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal")];
 allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
@@ -2730,29 +2779,26 @@ async function buildInvoiceCanvas(item, footer, W, H) {
 }
 
 /* تحميل فاتورة واحدة كملف PDF (يُفتح ليحفظه المستخدم في الجوال أو الجهاز) */
-async function downloadInvoicePdf(id) {
+async function downloadInvoicePdf(id, btn) {
   const item = attachments.find(a => a.id === id);
   if (!item) return;
   if (!window.jspdf) { alert("تعذر تحميل مكتبة PDF، تأكد من الاتصال بالإنترنت."); return; }
-  const win = window.open("", "_blank");   // نفتح التبويب فوراً حتى لا يمنعه الجوال
+  const lbl = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري التجهيز..."; }
   try {
     const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4", compress: true });
     const PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
     const W = 1240, H = Math.round(W * PH / PW);
     const c = await buildInvoiceCanvas(item, "", W, H);
-    if (!c) { if (win) win.close(); alert("تعذر تحميل صورة الفاتورة"); return; }
+    if (!c) { alert("تعذر تحميل صورة الفاتورة"); return; }
     pdf.addImage(c.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, PW, PH);
     const fname = `فاتورة_${itemTargets(item).join("+") || "بدون"}_${item.date || localDate()}.pdf`;
     pdf.setProperties({ title: fname });
-    const url = URL.createObjectURL(pdf.output("blob"));
-    if (win) win.location.href = url;
-    else { const l = document.createElement("a"); l.href = url; l.download = fname; document.body.appendChild(l); l.click(); l.remove(); }
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    fileReady(pdf.output("blob"), fname.replace(/[\\/:*?"<>|]/g, "-"));
   } catch (e) {
     console.error(e);
-    if (win) win.close();
     alert("حدث خطأ أثناء إنشاء ملف PDF: " + e.message);
-  }
+  } finally { if (btn) { btn.disabled = false; btn.innerHTML = lbl; } }
 }
 
 $("pdfBtn").onclick = async function() {
@@ -2776,7 +2822,7 @@ $("pdfBtn").onclick = async function() {
       pages++;
     }
     if (!pages) alert("تعذر تحميل أي صورة");
-    else pdf.save(`صور_الفواتير_${localDate()}.pdf`);
+    else fileReady(pdf.output("blob"), `صور_الفواتير_${localDate()}.pdf`);
   } catch (e) {
     console.error(e);
     alert("حدث خطأ أثناء إنشاء PDF: " + e.message);
