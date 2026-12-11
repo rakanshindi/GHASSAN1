@@ -373,6 +373,7 @@ input[type=date]{min-width:0;width:100%}
         <option value="added_asc">⏱️ أقدم إضافة أولاً</option>
         <option value="date_desc">📅 التاريخ: الأحدث أولاً</option>
         <option value="date_asc">📅 التاريخ: الأقدم أولاً</option>
+        <option value="range">📅 أضيفت من تاريخ إلى تاريخ</option>
       </select>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
@@ -755,7 +756,7 @@ let filterEmp = "all";
 let filterProj = "all";
 let filterVat = "all";
 let filterAdded = "all";
-let sortMode = "added_desc";
+let sortMode = "added_desc", rangeViaSort = false;
 let editingId = null;
 let editingEmpOld = null;
 /* الاعتماد: كل شخص له رقم ثابت (pid) ما يتغير لو تغيّر رقمه السري، والمدير (البريد) رقمه "admin" */
@@ -1201,6 +1202,8 @@ function addedLabel() {
 }
 $("addedFilter").onchange = function() {
   filterAdded = this.value;
+  rangeViaSort = false;
+  if (filterAdded !== "range" && $("sortSelect").value === "range") $("sortSelect").value = sortMode;
   $("rangeBox").style.display = filterAdded === "range" ? "flex" : "none";
   renderTable();
 };
@@ -1619,7 +1622,17 @@ $("dupBtn").onclick = function() {
   }
   renderTable();
 };
-$("sortSelect").onchange = function() { sortMode = this.value; renderTable(); };
+$("sortSelect").onchange = function() {
+  if (this.value === "range") {   // من تاريخ إلى تاريخ (تاريخ الإضافة) والترتيب: آخر إضافة أولاً
+    sortMode = "added_desc"; filterAdded = "range"; rangeViaSort = true;
+    $("addedFilter").value = "range"; $("rangeBox").style.display = "flex";
+  } else {
+    sortMode = this.value;
+    if (rangeViaSort && filterAdded === "range") { filterAdded = "all"; $("addedFilter").value = "all"; $("rangeBox").style.display = "none"; }
+    rangeViaSort = false;
+  }
+  renderTable();
+};
 
 function getFiltered() {
   let list = attachments;
