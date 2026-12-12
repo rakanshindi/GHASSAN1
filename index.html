@@ -2641,9 +2641,9 @@ $("exportBtn").onclick = async function() {
     const wb = new ExcelJS.Workbook();
     wb.creator = "شركة غسان القابضة";
     const ws = wb.addWorksheet("الفواتير", { views: [{ rightToLeft: true, state: "frozen", ySplit: 3 }] });
-    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 42 }, { width: 20 }, { width: 18 }, { width: 34 }];
+    ws.columns = [{ width: 15 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 42 }, { width: 20 }, { width: 18 }, { width: 34 }, { width: 22 }];
 
-    ws.mergeCells("A1:J1");
+    ws.mergeCells("A1:K1");
     const t = ws.getCell("A1");
     t.value = "شركة غسان القابضة";
     t.font = { name: "Arial", size: 20, bold: true, color: { argb: "FFFFFFFF" } };
@@ -2659,7 +2659,7 @@ $("exportBtn").onclick = async function() {
     const addLbl = addedLabel() ? " - " + addedLabel() : "";
     const stLbl = statusLabel() ? " - " + statusLabel() : "";
     const filterLabel = (filterProj === "all" ? empPart : `${empPart} - ${filterProj}`) + vatPartLbl + stLbl + addLbl;
-    ws.mergeCells("A2:J2");
+    ws.mergeCells("A2:K2");
     const s = ws.getCell("A2");
     s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
     s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
@@ -2667,7 +2667,7 @@ $("exportBtn").onclick = async function() {
     s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
     ws.getRow(2).height = 26;
 
-    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة", "طلبها", "الحالة", "ملاحظة الاعتماد"];
+    const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة", "طلبها", "الحالة", "ملاحظة الاعتماد", "رقم الفاتورة (للاستيراد)"];
     const hr = ws.getRow(3);
     headers.forEach((h, i) => {
       const c = hr.getCell(i + 1);
@@ -2695,7 +2695,7 @@ $("exportBtn").onclick = async function() {
       let note = a.note || "";
       if (r.n > 1) note += (note ? " — " : "") + `حصة من فاتورة بمبلغ ${money2(Number(a.amount) || 0)} مقسّمة على ${r.n} مشاريع`;
       const apvNote = a.statusNote ? a.statusNote + (a.statusBy ? " — " + byName(a.statusBy) : "") : "";
-      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note, reqLabel(a), statusTxt(a) ? statusTxt(a).slice(2) : "", apvNote]);
+      const row = ws.addRow([a.date || "", empLabel(a), r.name, r.amount, vatLabel(a), a.vat === true ? r.vat : "", note, reqLabel(a), statusTxt(a) ? statusTxt(a).slice(2) : "", apvNote, a.id || ""]);
       row.height = Math.max(24, Math.ceil(Math.max(note.length / 36, apvNote.length / 30)) * 18 + 8);
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
@@ -2704,11 +2704,12 @@ $("exportBtn").onclick = async function() {
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : CREAM } };
         if (col === 4) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } }; }
         if (col === 6) { c.numFmt = "#,##0.00"; c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF15803D" } }; }
+        if (col === 11) c.font = { name: "Arial", size: 9, color: { argb: "FF9CA3AF" } };
       });
     });
     total = r2(total); vatTotal = r2(vatTotal); grossTotal = r2(grossTotal);
 
-    const tr = ws.addRow(["الإجمالي", "", "", total, "", vatTotal, `عدد الفواتير: ${list.length}`, "", "", ""]);
+    const tr = ws.addRow(["الإجمالي", "", "", total, "", vatTotal, `عدد الفواتير: ${list.length}`, "", "", "", ""]);
     ws.mergeCells(`A${tr.number}:C${tr.number}`);
     tr.height = 30;
     tr.eachCell({ includeEmpty: true }, (c, col) => {
