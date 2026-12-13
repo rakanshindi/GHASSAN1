@@ -83,6 +83,15 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .search-input,.select-input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:14px;background:#fffdf7;font-family:inherit;color:var(--ink)}
 .search-input{flex:1;min-width:220px}
 .select-input{min-width:170px}
+.ms-wrap{position:relative;min-width:170px}
+.ms-btn{width:100%;text-align:right;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-panel{display:none;position:absolute;top:48px;right:0;z-index:50;min-width:100%;width:max-content;max-width:min(320px,90vw);max-height:60vh;overflow:auto;background:#fffdf7;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:6px}
+.ms-panel.open{display:block}
+.ms-panel label{display:flex;align-items:center;gap:8px;padding:9px 8px;border-radius:8px;font-size:14px;color:var(--ink);cursor:pointer}
+.ms-panel label:hover{background:#f6eedb}
+.ms-panel input{width:18px;height:18px;accent-color:var(--gold);flex:none}
+.ms-panel .ms-all{border-bottom:1px solid var(--line);margin-bottom:4px;font-weight:bold}
+.ms-panel .ms-done{width:100%;margin-top:6px}
 .range-box{display:none;align-items:center;gap:6px;flex-wrap:wrap;background:#fffdf7;border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:13px;color:var(--ink)}
 .range-box input{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 6px;font-family:inherit;font-size:13px;background:#fff;color:var(--ink)}
 
@@ -169,6 +178,8 @@ input[type=date]{min-width:0;width:100%}
   .toolbar #openAddModalBtn{grid-column:1/-1;min-height:50px;font-size:16px}
   .toolbar .search-input{grid-column:1/-1;min-width:0;width:100%}
   .select-input{min-width:0;width:100%}
+  .ms-wrap{min-width:0;width:100%}
+  .ms-panel{max-width:90vw}
   .toolbar .range-box{grid-column:1/-1;justify-content:center}
   .range-box input{flex:1;min-width:0}
 
@@ -348,7 +359,10 @@ input[type=date]{min-width:0;width:100%}
   <div class="card">
     <div class="toolbar">
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
-      <select id="empFilter" class="select-input" style="display:none"></select>
+      <div id="empFilter" class="ms-wrap" style="display:none">
+        <button type="button" class="select-input ms-btn" id="empFilterBtn">👥 كل الموظفين</button>
+        <div class="ms-panel" id="empFilterPanel"></div>
+      </div>
       <select id="projFilter" class="select-input" style="display:none"></select>
       <select id="vatFilter" class="select-input" style="display:none">
         <option value="all">🧾 كل الفواتير</option>
@@ -753,7 +767,7 @@ let myEmpName = "";
 let myEmpData = {};
 let changingPin = false;
 let filterDup = false;
-let filterEmp = "all";
+let filterEmp = new Set(); // فاضي = كل الموظفين
 let filterProj = "all";
 let filterVat = "all";
 let filterAdded = "all";
@@ -946,7 +960,7 @@ function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
   $("meBtn").style.display = code ? "" : "none";
-  filterEmp = "all"; filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
+  filterEmp = new Set(); filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
   filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
   dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
   sortDir = "desc"; $("sortSelect").value = sortDir;
@@ -1145,17 +1159,35 @@ function updateFilters() {
   updateProjFilter();
   if (!isAdmin) return;
   const opts = {};
-  Object.keys(employeesMap).forEach(c => opts[c] = `${employeesMap[c] || c} (${c})`);
+  Object.keys(employeesMap).forEach(c => opts[c] = employeesMap[c] || "بدون اسم");
   attachments.forEach(a => {
     if (a.empCode && a.empCode !== "admin" && !(a.empCode in opts)) opts[a.empCode] = `${a.empName || a.empCode} (محذوف)`;
   });
   const codes = Object.keys(opts).sort((x, y) => opts[x].localeCompare(opts[y], "ar"));
-  if (filterEmp !== "all" && filterEmp !== "__admin" && !(filterEmp in opts)) filterEmp = "all";
-  $("empFilter").innerHTML =
-    `<option value="all">👥 كل الموظفين</option>` +
-    codes.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(opts[c])}</option>`).join("") +
-    `<option value="__admin">🛡️ فواتير المدير / القديمة</option>`;
-  $("empFilter").value = filterEmp;
+  [...filterEmp].forEach(c => { if (c !== "__admin" && !(c in opts)) filterEmp.delete(c); });
+  empOpts = opts;
+  const row = (v, t) => `<label><input type="checkbox" data-emp="${escapeHTML(v)}"${filterEmp.has(v) ? " checked" : ""}> ${escapeHTML(t)}</label>`;
+  $("empFilterPanel").innerHTML =
+    `<label class="ms-all"><input type="checkbox" data-emp="__all"${filterEmp.size ? "" : " checked"}> 👥 كل الموظفين</label>` +
+    codes.map(c => row(c, opts[c])).join("") +
+    row("__admin", "🛡️ فواتير المدير / القديمة") +
+    `<button type="button" class="btn green sm ms-done" id="empFilterDone">تم</button>`;
+  updateEmpBtn();
+}
+let empOpts = {};
+function empLabelOf(c) {
+  return c === "__admin" ? "فواتير المدير / القديمة"
+    : (employeesMap[c] || (attachments.find(a => a.empCode === c)?.empName) || empOpts[c] || "بدون اسم");
+}
+function empFilterLabel() {
+  if (!filterEmp.size) return "كل الموظفين";
+  return [...filterEmp].map(empLabelOf).join("، ");
+}
+function updateEmpBtn() {
+  const n = filterEmp.size;
+  $("empFilterBtn").textContent = !n ? "👥 كل الموظفين"
+    : n === 1 ? "👤 " + empLabelOf([...filterEmp][0])
+    : `👥 ${n} موظفين محددين`;
 }
 function updateProjFilter() {
   // المدير يشوف كل المشاريع، والموظف يشوف المشاريع اللي في فواتيره فقط
@@ -1219,7 +1251,20 @@ $("addedFilter").onchange = function() {
   renderTable();
 };
 $("rangeFrom").onchange = $("rangeTo").onchange = () => renderTable();
-$("empFilter").onchange = function() { filterEmp = this.value; renderTable(); };
+$("empFilterBtn").onclick = e => { e.stopPropagation(); $("empFilterPanel").classList.toggle("open"); };
+$("empFilterPanel").onclick = e => { e.stopPropagation(); if (e.target.id === "empFilterDone") $("empFilterPanel").classList.remove("open"); };
+$("empFilterPanel").onchange = e => {
+  const v = e.target.dataset.emp;
+  if (!v) return;
+  if (v === "__all") filterEmp.clear();
+  else if (e.target.checked) filterEmp.add(v); else filterEmp.delete(v);
+  $("empFilterPanel").querySelectorAll("input[data-emp]").forEach(b => {
+    b.checked = b.dataset.emp === "__all" ? !filterEmp.size : filterEmp.has(b.dataset.emp);
+  });
+  updateEmpBtn();
+  renderTable();
+};
+document.addEventListener("click", () => $("empFilterPanel").classList.remove("open"));
 $("projFilter").onchange = function() { filterProj = this.value; renderTable(); };
 $("vatFilter").onchange = function() { filterVat = this.value; renderTable(); };
 $("statusFilter").onchange = function() { filterStatus = this.value; renderTable(); };
@@ -1325,7 +1370,7 @@ $("saveEmpEditBtn").onclick = async function() {
       const mine = attachments.filter(a => a.empCode === oldCode);
       await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
-      if (filterEmp === oldCode) filterEmp = newCode;
+      if (filterEmp.has(oldCode)) { filterEmp.delete(oldCode); filterEmp.add(newCode); }
     }
     closeEmpEdit();
   } catch (e) {
@@ -1635,10 +1680,10 @@ $("sortSelect").onchange = function() { sortDir = this.value; renderTable(); };
 
 function getFiltered() {
   let list = attachments;
-  if (isAdmin && filterEmp !== "all") {
-    list = list.filter(i => filterEmp === "__admin"
-      ? (!i.empCode || i.empCode === "admin")
-      : i.empCode === filterEmp);
+  if (isAdmin && filterEmp.size) {
+    list = list.filter(i => (!i.empCode || i.empCode === "admin")
+      ? filterEmp.has("__admin")
+      : filterEmp.has(i.empCode));
   }
   if (filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
   if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
@@ -2652,9 +2697,7 @@ $("exportBtn").onclick = async function() {
     ws.getRow(1).height = 38;
 
     const empPart = !isAdmin ? (myEmpName || "فواتيري")
-      : filterEmp === "all" ? "كل الموظفين"
-      : filterEmp === "__admin" ? "فواتير المدير / القديمة"
-      : (employeesMap[filterEmp] || (attachments.find(a => a.empCode === filterEmp)?.empName) || filterEmp);
+      : empFilterLabel();
     const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
     const addLbl = addedLabel() ? " - " + addedLabel() : "";
     const stLbl = statusLabel() ? " - " + statusLabel() : "";
@@ -2737,7 +2780,7 @@ $("exportBtn").onclick = async function() {
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `ارشيف_الفواتير_${(isAdmin && filterEmp === "all" && filterProj === "all" && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : filterLabel}_${localDate()}.xlsx`;
+    link.download = `ارشيف_الفواتير_${(isAdmin && !filterEmp.size && filterProj === "all" && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : (filterEmp.size > 3 ? filterLabel.replace(empPart, filterEmp.size + " موظفين") : filterLabel)}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
