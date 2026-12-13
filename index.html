@@ -2140,16 +2140,16 @@ function openEdit(id, mode) {
     rb.innerHTML = `❌ رفضها ${escapeHTML(byName(item.statusBy) || reqLabel(item) || "")}<br>💬 ${escapeHTML(item.statusNote || "-")}`;
     rb.style.display = "block";
   } else rb.style.display = "none";
-  // تغيير الصورة: للمدراء فقط
-  $("editPhotoField").style.display = isAdmin ? "" : "none";
+  // تغيير الصورة: للمدراء، ولصاحب الفاتورة المرفوضة وقت إعادة الإرسال
+  $("editPhotoField").style.display = (isAdmin || resend) ? "" : "none";
   $("editPreviewImg").src = thumbOf(item);
   $("editPreviewImg").style.display = hasImage(item) ? "" : "none";
-  if (isAdmin && hasImage(item) && !item.imageUrl) getImage(item).then(full => {
+  if ((isAdmin || resend) && hasImage(item) && !item.imageUrl) getImage(item).then(full => {
     if (full && editingId === item.id && !editBlob) $("editPreviewImg").src = full;
   }).catch(e => console.error(e));
-  // مين طلبها: المدير يقدر يغيّره، وفي إعادة الإرسال تروح لنفس الشخص
+  // مين طلبها: المدير يقدر يغيّره، وصاحب الفاتورة المرفوضة يقدر يغيّره وقت إعادة الإرسال
   fillReqSelect("edit", item.reqPid || "");
-  $("editReq").disabled = !isAdmin || resend;
+  $("editReq").disabled = !(isAdmin || resend);
   pickers.edit = new Set(itemTargets(item));
   splitMan.edit = {};
   if (itemTargets(item).length > 1) shares(item).forEach(x => splitMan.edit[x.name] = x.amount);
@@ -2179,7 +2179,7 @@ $("editGalleryBtn").onclick = () => $("editFileGallery").click();
 async function onEditFileChosen() {
   const file = this.files[0];
   this.value = "";
-  if (!file || !isAdmin) return;
+  if (!file || !(isAdmin || editMode === "resend")) return;
   try {
     let src = file, qrP;
     if (isPdfFile(file)) {
@@ -2243,9 +2243,9 @@ $("saveEditBtn").onclick = async function() {
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
   const btn = this, label = btn.textContent;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
-  // صورة جديدة (مدراء)
+  // صورة جديدة (مدراء، أو صاحب الفاتورة المرفوضة)
   let newKey = null;
-  if (editBlob && isAdmin) {
+  if (editBlob && (isAdmin || resend)) {
     try {
       const imageUrl = await blobToDataURL(editBlob);
       if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
@@ -2277,6 +2277,7 @@ $("saveEditBtn").onclick = async function() {
   }
   // الحالة: إعادة الإرسال أو تغيير الشخص المطلوب منه = ترجع بانتظار الاعتماد
   if (resend) {
+    if (reqPid && reqPid !== (it.reqPid || "")) Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "" });
     Object.assign(upd, { status: "pending", statusNote: "", statusBy: "", statusByPid: "", statusAt: Date.now(), resentAt: Date.now(), lastRejectNote: it.statusNote || "" });
   } else if (reqPid && reqPid !== (it.reqPid || "")) {
     Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "", status: "pending", statusNote: "", statusBy: "", statusByPid: "", statusAt: Date.now() });
