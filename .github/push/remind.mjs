@@ -1,15 +1,26 @@
 // تذكير كل نص ساعة: يرسل إشعار لكل شخص عنده فواتير بانتظار اعتماده
 import admin from "firebase-admin";
 import webpush from "web-push";
+import crypto from "node:crypto";
+import fs from "node:fs";
 
-const VAPID_PUBLIC = "BL09KAbHLXx9CbxbzGBvuWCBmx4uu4YOiVI1PgbJe4HwZ9Zb2GkVL4JwtALjSGwSv-dSsdmW6jatrBFOdWhfF5s";
 const saRaw = process.env.FIREBASE_SERVICE_ACCOUNT || "";
-const vapidPrivate = (process.env.VAPID_PRIVATE_KEY || "").trim();
-if (!saRaw || !vapidPrivate) {
-  console.log("المفاتيح ناقصة في إعدادات GitHub (FIREBASE_SERVICE_ACCOUNT و VAPID_PRIVATE_KEY)");
+if (!saRaw) {
+  console.log("المفتاح ناقص في إعدادات GitHub: FIREBASE_SERVICE_ACCOUNT");
   process.exit(1);
 }
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(saRaw)) });
+const sa = JSON.parse(saRaw);
+admin.initializeApp({ credential: admin.credential.cert(sa) });
+// مفتاح الإشعارات يُشتق من مفتاح Firebase نفسه (ما يحتاج مفتاح ثاني)، والجزء العام يُكتب في vapid-public.txt للموقع
+const b64u = b => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const privBytes = crypto.createHash("sha256").update("ghassan-vapid|" + sa.private_key).digest();
+const ecdh = crypto.createECDH("prime256v1");
+ecdh.setPrivateKey(privBytes);
+const VAPID_PUBLIC = b64u(ecdh.getPublicKey());
+const vapidPrivate = b64u(privBytes);
+const pubFile = "vapid-public.txt";
+const curPub = fs.existsSync(pubFile) ? fs.readFileSync(pubFile, "utf8").trim() : "";
+if (curPub !== VAPID_PUBLIC) { fs.writeFileSync(pubFile, VAPID_PUBLIC + "\n"); console.log("تم تجهيز مفتاح الإشعارات العام"); }
 const db = admin.firestore();
 webpush.setVapidDetails("https://rakanshindi.github.io/GHASSAN1/", VAPID_PUBLIC, vapidPrivate);
 

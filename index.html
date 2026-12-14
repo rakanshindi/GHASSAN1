@@ -978,7 +978,16 @@ async function ensureMyPerson(code) {
 }
 
 /* ---------- الإشعارات: التطبيق يقفل لين يفعّلها ---------- */
-const VAPID_PUBLIC = "BL09KAbHLXx9CbxbzGBvuWCBmx4uu4YOiVI1PgbJe4HwZ9Zb2GkVL4JwtALjSGwSv-dSsdmW6jatrBFOdWhfF5s";
+// المفتاح العام يجهّزه التذكير التلقائي في GitHub (ملف vapid-public.txt)
+let VAPID_PUBLIC = "";
+async function loadVapid() {
+  if (VAPID_PUBLIC) return VAPID_PUBLIC;
+  try {
+    const r = await fetch("vapid-public.txt", { cache: "no-store" });
+    if (r.ok) VAPID_PUBLIC = (await r.text()).trim();
+  } catch (e) {}
+  return VAPID_PUBLIC;
+}
 const UA = navigator.userAgent;
 const IS_IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const IS_ANDROID = /Android/i.test(UA);
@@ -1082,6 +1091,8 @@ async function checkPush() {
   if (pushBusy || !auth.currentUser || $("app").style.display === "none") { if (!auth.currentUser) closeGate(); return; }
   pushBusy = true;
   try {
+    // لو الإشعارات لسه ما تجهّزت في GitHub ما نقفل على أحد
+    if (!(await loadVapid())) { closeGate(); return; }
     if (!pushSupported()) { openGate(IS_IOS && !isStandalone() ? "install" : "browser"); return; }
     const perm = Notification.permission;
     if (perm === "granted") {
