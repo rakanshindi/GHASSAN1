@@ -280,6 +280,10 @@ input[type=date]{min-width:0;width:100%}
 .apv-wrap{display:block}.apv-wrap .st{margin-left:4px}
 .reject-box{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;margin-bottom:12px}
 .apv-details{background:var(--cream2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.9;margin-bottom:12px}
+.apv-vat{margin:6px 0;padding:6px 10px;border-radius:8px;font-size:14px;line-height:1.8}
+.apv-vat.yes{background:#dcfce7;border:1px solid #86efac;color:#14532d}
+.apv-vat.no{background:#f3f4f6;border:1px solid #d1d5db;color:#374151}
+.apv-vat.none{background:#fef9c3;border:1px solid #fde047;color:#713f12}
 .apv-details img{display:block;margin:8px auto 0;max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--line);cursor:pointer}
 .edit-photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .edit-photo img{width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
@@ -1989,7 +1993,8 @@ function renderTable() {
     const amountHTML = (filterProj !== "all" && multi)
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
-    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>` : "";
+    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>`
+      : waitingForMe(item) ? `<br><small style="font-weight:700;color:${item.vat === false ? "#374151" : "#a16207"}">🧾 ضريبة: ${item.vat === false ? "لا" : "غير محددة"}</small>` : "";
     const empName = (isAdmin && item.empCode && item.empCode !== "admin")
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
       : (!isAdmin && !isMine(item)) ? `<br><small style="color:var(--muted)">👤 رفعها: ${escapeHTML(empLabel(item))}</small>` : "";
@@ -2566,7 +2571,8 @@ function openDecide(id) {
   $("apvDetails").innerHTML =
     `<div>👤 رفعها: <b>${escapeHTML(empLabel(it))}</b></div>` +
     `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
-    `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b>${it.vat === true ? " (شامل الضريبة)" : ""}</div>` +
+    `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b></div>` +
+    apvVatHTML(it) +
     (it.note ? `<div>📝 ${escapeHTML(it.note)}</div>` : "") +
     (it.lastRejectNote ? `<div style="color:#7f1d1d">↩️ رُفضت قبل كذا: ${escapeHTML(it.lastRejectNote)}</div>` : "") +
     (hasImage(it) ? `<img id="apvImg" src="${url}" alt="الفاتورة" data-id="${escapeHTML(it.id)}" data-title="${escapeHTML(itemTargets(it).join(" + "))}">` : "");
@@ -2576,6 +2582,18 @@ function openDecide(id) {
     const im = $("apvImg");
     if (full && im && im.dataset.id === id) im.src = full;
   }).catch(e => console.error(e));
+}
+// سطر الضريبة في نافذة الاعتماد: نعم / لا / غير محددة (للفواتير القديمة)
+function apvVatHTML(it) {
+  if (it.vat === true) {
+    const v = vatPart(it.amount), net = r2((Number(it.amount) || 0) - v);
+    const o = ocrOf(it);
+    return `<div class="apv-vat yes">🧾 ضريبة: <b>نعم 🟢</b><br>الضريبة 15%: <b>${money(v)}</b> · بدون ضريبة: <b>${money(net)}</b>` +
+      (o && o.seller ? `<br>🏪 البائع: <b>${escapeHTML(o.seller)}</b>` : "") +
+      (o && o.vatNo ? `<br>🔢 الرقم الضريبي: <b>${escapeHTML(o.vatNo)}</b>` : "") + `</div>`;
+  }
+  if (it.vat === false) return `<div class="apv-vat no">🧾 ضريبة: <b>لا ⚪</b></div>`;
+  return `<div class="apv-vat none">🧾 ضريبة: <b>غير محددة</b></div>`;
 }
 const closeApv = () => { $("apvModal").classList.remove("open"); apvId = null; };
 $("closeApvBtn").onclick = closeApv;
