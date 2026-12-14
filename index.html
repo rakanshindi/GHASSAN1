@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
+<script src="/rawabit/guard.js"></script>
 <link rel="manifest" href="/rawabit/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/rawabit/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#b8892b">
@@ -2260,8 +2261,14 @@ $("saveAttachmentBtn").onclick = async function() {
   const splits = sp.names.map(n => sp.res[n]);
   if (!confirmIfDuplicate(date, amount, null)) return;
 
+  if (window.GHGuard && !GHGuard.canWrite()) return;
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
+  // لو انقطع النت وقت الحفظ: ننبّه وما نقفل النافذة إلا بعد ما يأكد السيرفر
+  const slowT = setTimeout(() => {
+    btn.textContent = "⏳ ينتظر النت...";
+    window.GHGuard && GHGuard.toast("⏳ الحفظ متأخر بسبب النت — لا تعيد إضافتها، وشيك على القائمة لما يرجع النت", "bad", 9000);
+  }, 15000);
   try {
     const imageUrl = await blobToDataURL(selectedBlob);
     if (imageUrl.length > 900000) throw new Error("الصورة كبيرة، حاول تصويرها مرة أخرى");
@@ -2311,10 +2318,12 @@ $("saveAttachmentBtn").onclick = async function() {
     pendingQR = null;
     closeAddModal();
     resetAddForm();
+    window.GHGuard && GHGuard.toast("✅ انحفظت الفاتورة", "ok");
   } catch (e) {
     console.error(e);
     alert("حدث خطأ أثناء الحفظ: " + e.message);
   } finally {
+    clearTimeout(slowT);
     btn.disabled = false; btn.textContent = "حفظ المرفق";
   }
 };
