@@ -356,6 +356,7 @@ input[type=date]{min-width:0;width:100%}
     <div id="pgBody"></div>
     <div class="pg-btns">
       <button type="button" class="btn" id="pgMain">🔔 تفعيل الإشعارات</button>
+      <button type="button" class="btn secondary sm" id="pgSkip" style="display:none">كمّل بدون إشعارات</button>
       <button type="button" class="btn secondary sm" id="pgClose" style="display:none">إغلاق</button>
       <button type="button" class="btn secondary sm" id="pgLogout">تسجيل الخروج</button>
     </div>
@@ -1004,6 +1005,9 @@ let pushSubsUnsub = null;
 let pushSavedKey = "";
 let pushBusy = false;
 let gateKind = "";
+// في المتصفح: لو الإشعارات مقفلة يقدر يكمّل بدونها (تنحفظ لين يسكّر المتصفح)
+let pushSkipped = false;
+try { pushSkipped = sessionStorage.getItem("pushSkip") === "1"; } catch (e) {}
 
 function b64ToU8(b) {
   const p = "=".repeat((4 - b.length % 4) % 4);
@@ -1055,7 +1059,7 @@ function openGate(kind) {
     install: ["📲", "تحميل التطبيق", "ثبّت التطبيق على الشاشة الرئيسية عشان يفتح أسرع وتوصلك الإشعارات"],
     browser: ["🌐", "افتح الموقع من المتصفح", ""],
     ask: ["🔔", "لازم تفعّل الإشعارات", "عشان يوصلك تنبيه لما يكون عندك فواتير تنتظر اعتمادك. ما تقدر تكمل لين تفعّلها."],
-    denied: ["🔕", "الإشعارات مقفلة", "قفلت الإشعارات، وما تقدر تستخدم الموقع لين ترجع تفعّلها:"],
+    denied: ["🔕", "الإشعارات مقفلة", isStandalone() ? "قفلت الإشعارات، وما تقدر تستخدم الموقع لين ترجع تفعّلها:" : "الإشعارات مقفلة في المتصفح. فعّلها عشان توصلك التنبيهات، أو كمّل بدونها:"],
     error: ["⚠️", "ما قدرنا نفعّل الإشعارات", "تأكد من الإنترنت واضغط حاول مرة ثانية."]
   }[kind];
   $("pgIcon").textContent = T[0]; $("pgTitle").textContent = T[1]; $("pgMsg").textContent = T[2];
@@ -1080,8 +1084,8 @@ function openGate(kind) {
       : IS_ANDROID
         ? (isStandalone()
           ? "<ol><li>اضغط مطوّل على أيقونة <b>غسان القابضة</b> ثم ⓘ <b>معلومات التطبيق</b></li><li>ادخل <b>الإشعارات</b> وشغّلها وارجع هنا</li></ol>"
-          : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع فوق</li><li>ادخل <b>الأذونات</b> ثم <b>الإشعارات</b> واختر <b>سماح</b></li><li>ارجع واضغط تحققت</li></ol>")
-        : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع</li><li>خلّ <b>الإشعارات</b> على <b>سماح</b> وحدّث الصفحة</li></ol>";
+          : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع فوق</li><li>ادخل <b>الأذونات</b> ثم <b>الإشعارات</b> واختر <b>سماح</b></li><li>لو كانت مسموحة: افتح <b>إعدادات الجوال</b> ← <b>التطبيقات</b> ← <b>Chrome</b> ← <b>الإشعارات</b> وشغّلها</li><li>سكّر كروم وافتحه من جديد</li></ol>")
+        : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع</li><li>خلّ <b>الإشعارات</b> على <b>سماح</b> وحدّث الصفحة</li><li>لو كانت مسموحة: شغّل إشعارات <b>المتصفح نفسه</b> من إعدادات الجوال</li></ol>";
     main = "✅ فعّلتها، تحقق";
   } else if (kind === "error") {
     main = "🔄 حاول مرة ثانية";
@@ -1093,6 +1097,7 @@ function openGate(kind) {
   const optional = kind === "install";
   $("pgClose").style.display = optional ? "" : "none";
   $("pgLogout").style.display = optional ? "none" : "";
+  $("pgSkip").style.display = (kind === "denied" && !isStandalone()) ? "" : "none";
   $("pushGate").classList.add("open");
 }
 function closeGate() { gateKind = ""; $("pushGate").classList.remove("open"); }
@@ -1104,6 +1109,7 @@ function updateInstallFab() {
 }
 $("installFab").onclick = () => openGate("install");
 $("pgClose").onclick = () => closeGate();
+$("pgSkip").onclick = () => { pushSkipped = true; try { sessionStorage.setItem("pushSkip", "1"); } catch (e) {} closeGate(); };
 
 async function checkPush() {
   updateInstallFab();
@@ -1125,6 +1131,7 @@ async function checkPush() {
       return;
     }
     if (perm === "denied") dropPushSub();
+    if (perm === "denied" && pushSkipped && !isStandalone()) { closeGate(); return; }
     openGate(perm === "denied" ? "denied" : "ask");
   } finally { pushBusy = false; }
 }
