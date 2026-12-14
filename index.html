@@ -283,6 +283,7 @@ input[type=date]{min-width:0;width:100%}
 .apv-details img{display:block;margin:8px auto 0;max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--line);cursor:pointer}
 .edit-photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .edit-photo img{width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.up-time{font-size:11px;color:#a8a08a;margin-top:6px;font-weight:500;direction:rtl}
 </style>
 <style>#bootLoading{text-align:center;padding:60px 20px;color:var(--muted,#8a7a55);font-size:15px}#bootLoading .sp{width:38px;height:38px;margin:0 auto 14px;border:4px solid #e9dcb8;border-top-color:#b8902a;border-radius:50%;animation:bootSp .8s linear infinite}@keyframes bootSp{to{transform:rotate(360deg)}}</style>
 </head>
@@ -1950,6 +1951,14 @@ function getFiltered() {
   ));
 }
 
+/* تاريخ وساعة رفع الفاتورة (بتوقيت السعودية، 12 ساعة) */
+function upTime(ms) {
+  try {
+    const p = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })
+      .formatToParts(new Date(ms)).forEach(x => p[x.type] = x.value);
+    return `${p.day}-${p.month}-${p.year} · ${p.hour}:${p.minute} ${String(p.dayPeriod).toLowerCase() === "am" ? "ص" : "م"}`;
+  } catch (e) { return ""; }
+}
 function renderTable() {
   renderPendingBar();
   const filtered = getFiltered();
@@ -2009,6 +2018,7 @@ function renderTable() {
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
+        ${item.createdAt ? `<div class="up-time">⏱️ رُفعت ${upTime(item.createdAt)}</div>` : ""}
       </td>
     </tr>`;
   }).join("");
