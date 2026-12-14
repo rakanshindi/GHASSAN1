@@ -31,6 +31,8 @@
 #pushGate .pg-btns{display:flex;flex-direction:column;gap:8px}
 #pushGate .pg-arrow{position:fixed;bottom:6px;left:50%;font-size:44px;color:var(--gold-l);animation:pgB 1s infinite;text-shadow:0 2px 6px rgba(0,0,0,.4)}
 @keyframes pgB{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,10px)}}
+#installFab{position:fixed;bottom:18px;left:16px;z-index:8000;display:none;align-items:center;gap:6px;background:linear-gradient(135deg,var(--gold),var(--gold-d));color:#fff;border:0;border-radius:30px;padding:10px 16px;font-size:15px;font-weight:700;font-family:inherit;box-shadow:0 6px 16px rgba(0,0,0,.3);cursor:pointer}
+#installFab.show{display:flex}
 .push-on{color:#2e7d32;font-size:13px}.push-off{color:#c0392b;font-size:13px}
 body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
 
@@ -354,11 +356,13 @@ input[type=date]{min-width:0;width:100%}
     <div id="pgBody"></div>
     <div class="pg-btns">
       <button type="button" class="btn" id="pgMain">🔔 تفعيل الإشعارات</button>
+      <button type="button" class="btn secondary sm" id="pgClose" style="display:none">إغلاق</button>
       <button type="button" class="btn secondary sm" id="pgLogout">تسجيل الخروج</button>
     </div>
   </div>
   <div class="pg-arrow" id="pgArrow" style="display:none">⬇</div>
 </div>
+<button type="button" id="installFab" aria-label="تحميل التطبيق">⬇️ تحميل التطبيق</button>
 
 <div id="app" style="display:none">
 <div class="wrap">
@@ -1048,7 +1052,7 @@ async function dropPushSub() {
 function openGate(kind) {
   gateKind = kind;
   const T = {
-    install: ["📲", "ثبّت التطبيق أولاً", "الإشعارات في الآيفون تشتغل بس من التطبيق المثبّت على الشاشة الرئيسية"],
+    install: ["📲", "تحميل التطبيق", "ثبّت التطبيق على الشاشة الرئيسية عشان يفتح أسرع وتوصلك الإشعارات"],
     browser: ["🌐", "افتح الموقع من المتصفح", ""],
     ask: ["🔔", "لازم تفعّل الإشعارات", "عشان يوصلك تنبيه لما يكون عندك فواتير تنتظر اعتمادك. ما تقدر تكمل لين تفعّلها."],
     denied: ["🔕", "الإشعارات مقفلة", "قفلت الإشعارات، وما تقدر تستخدم الموقع لين ترجع تفعّلها:"],
@@ -1058,7 +1062,9 @@ function openGate(kind) {
   let body = "", main = "", arrow = false;
   if (kind === "install") {
     if (IN_APP) {
-      body = "<ol><li>انسخ رابط الموقع وافتحه من متصفح <b>سفاري</b></li><li>بعدها كمّل خطوات التثبيت</li></ol>";
+      body = "<ol><li>انسخ رابط الموقع وافتحه من متصفح <b>" + (IS_ANDROID ? "كروم" : "سفاري") + "</b></li><li>بعدها اضغط ⬇️ تحميل التطبيق وكمّل الخطوات</li></ol>";
+    } else if (IS_ANDROID) {
+      body = "<ol><li>اضغط النقاط الثلاث <b>⋮</b> فوق في كروم</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b></li><li>افتح <b>غسان القابضة</b> من الشاشة الرئيسية، وادخل أرشيف الفواتير</li></ol>";
     } else {
       arrow = true;
       body = "<ol><li>اضغط زر <b>المشاركة</b> تحت ⬆️<br><small style='color:var(--muted)'>(في بعض الأجهزة: اضغط <b>⋯</b> أول ثم <b>مشاركة</b>)</small></li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b> ثم <b>إضافة</b></li><li>افتح <b>غسان القابضة</b> من الشاشة الرئيسية، وادخل أرشيف الفواتير</li></ol>";
@@ -1084,17 +1090,30 @@ function openGate(kind) {
   $("pgMain").style.display = main ? "" : "none";
   $("pgMain").textContent = main;
   $("pgArrow").style.display = arrow ? "" : "none";
+  const optional = kind === "install";
+  $("pgClose").style.display = optional ? "" : "none";
+  $("pgLogout").style.display = optional ? "none" : "";
   $("pushGate").classList.add("open");
 }
 function closeGate() { gateKind = ""; $("pushGate").classList.remove("open"); }
 
+// زر ⬇️ تحميل التطبيق: يطلع بالمتصفح فقط (مو داخل التطبيق المثبّت) ومو إجباري
+function updateInstallFab() {
+  const show = !!auth.currentUser && $("app").style.display !== "none" && !isStandalone() && (IS_IOS || IS_ANDROID);
+  $("installFab").classList.toggle("show", show);
+}
+$("installFab").onclick = () => openGate("install");
+$("pgClose").onclick = () => closeGate();
+
 async function checkPush() {
+  updateInstallFab();
   if (pushBusy || !auth.currentUser || $("app").style.display === "none") { if (!auth.currentUser) closeGate(); return; }
   pushBusy = true;
   try {
     // لو الإشعارات لسه ما تجهّزت في GitHub ما نقفل على أحد
     if (!(await loadVapid())) { closeGate(); return; }
-    if (!pushSupported()) { openGate(IS_IOS && !isStandalone() ? "install" : "browser"); return; }
+    // المتصفح اللي ما يدعم الإشعارات (مثل سفاري بدون تثبيت): الموقع يشتغل عادي بدون إجبار
+    if (!pushSupported()) { if (gateKind !== "install") closeGate(); return; }
     const perm = Notification.permission;
     if (perm === "granted") {
       try { await ensurePushSub(); closeGate(); }
@@ -1132,7 +1151,7 @@ const pushMark = code => {
 };
 
 /* ---------- تسجيل الدخول ---------- */
-function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; closeGate(); }
+function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; closeGate(); $("installFab").classList.remove("show"); }
 function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
 function stopListeners() {
