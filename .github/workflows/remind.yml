@@ -1,0 +1,43 @@
+name: تذكير الفواتير بانتظار الاعتماد
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: remind
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: تجهيز
+        run: cd .github/push && npm install --no-save --silent firebase-admin@13 web-push@3
+      - name: إرسال التذكير
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: node .github/push/remind.mjs
+      # GitHub يوقف التشغيل التلقائي لو ما صار تغيير في المستودع 60 يوم، فنسوي تحديث صغير كل 45 يوم
+      - name: إبقاء التذكير شغّال
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 45 ]; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit --allow-empty -m "إبقاء التذكير شغّال"
+            git push
+          fi

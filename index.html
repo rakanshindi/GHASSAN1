@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
+<link rel="manifest" href="/rawabit/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/rawabit/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#b8892b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="غسان القابضة">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -13,6 +19,18 @@
   --cream:#fbf5e6; --cream2:#f3e9cf; --ink:#3a2e17; --muted:#8a7a58; --line:#e5d6ac;
 }
 *{box-sizing:border-box}
+#pushGate{position:fixed;inset:0;z-index:9000;background:rgba(40,30,10,.6);display:none;align-items:center;justify-content:center;padding:16px}
+#pushGate.open{display:flex}
+#pushGate .pg{background:#fffdf7;border-radius:20px;max-width:440px;width:100%;padding:22px 20px;border-top:5px solid var(--gold);box-shadow:0 20px 40px rgba(0,0,0,.3);text-align:center;max-height:94vh;overflow-y:auto}
+#pushGate .pg-ic{font-size:46px;line-height:1}
+#pushGate h3{margin:10px 0 6px;font-size:20px;color:var(--ink)}
+#pushGate .pg-msg{color:var(--muted);font-size:15px;margin:0 0 12px}
+#pushGate ol{text-align:right;margin:8px 0 14px;padding:0 22px 0 0;font-size:15px;line-height:1.9;color:var(--ink)}
+#pushGate b{color:var(--gold-d)}
+#pushGate .pg-btns{display:flex;flex-direction:column;gap:8px}
+#pushGate .pg-arrow{position:fixed;bottom:6px;left:50%;font-size:44px;color:var(--gold-l);animation:pgB 1s infinite;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+@keyframes pgB{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,10px)}}
+.push-on{color:#2e7d32;font-size:13px}.push-off{color:#c0392b;font-size:13px}
 body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif}
 
 .hero{
@@ -326,6 +344,21 @@ input[type=date]{min-width:0;width:100%}
 </div>
 
 <!-- التطبيق -->
+<!-- قفل الموقع لين تتفعّل الإشعارات -->
+<div id="pushGate" role="dialog" aria-modal="true">
+  <div class="pg">
+    <div class="pg-ic" id="pgIcon">🔔</div>
+    <h3 id="pgTitle">فعّل الإشعارات</h3>
+    <p class="pg-msg" id="pgMsg"></p>
+    <div id="pgBody"></div>
+    <div class="pg-btns">
+      <button type="button" class="btn" id="pgMain">🔔 تفعيل الإشعارات</button>
+      <button type="button" class="btn secondary sm" id="pgLogout">تسجيل الخروج</button>
+    </div>
+  </div>
+  <div class="pg-arrow" id="pgArrow" style="display:none">⬇</div>
+</div>
+
 <div id="app" style="display:none">
 <div class="wrap">
   <div class="top">
@@ -944,13 +977,156 @@ async function ensureMyPerson(code) {
   } catch (e) { console.error("ensureMyPerson", e); }
 }
 
+/* ---------- الإشعارات: التطبيق يقفل لين يفعّلها ---------- */
+const VAPID_PUBLIC = "BL09KAbHLXx9CbxbzGBvuWCBmx4uu4YOiVI1PgbJe4HwZ9Zb2GkVL4JwtALjSGwSv-dSsdmW6jatrBFOdWhfF5s";
+const UA = navigator.userAgent;
+const IS_IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(UA);
+const IN_APP = /FBAN|FBAV|Instagram|Snapchat|Line\/|WhatsApp|TikTok|; wv\)/i.test(UA) || (IS_IOS && /CriOS|FxiOS|EdgiOS|OPiOS/.test(UA));
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let pushPids = new Set();   // للمدير: مين مفعّل الإشعارات
+let pushSubsUnsub = null;
+let pushSavedKey = "";
+let pushBusy = false;
+let gateKind = "";
+
+function b64ToU8(b) {
+  const p = "=".repeat((4 - b.length % 4) % 4);
+  const s = atob((b + p).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+async function subId(endpoint) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return [...new Uint8Array(h)].slice(0, 16).map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function getPushReg() {
+  const reg = await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.ready;
+  return reg;
+}
+// يسجّل الجهاز باسم الشخص (رقمه الثابت) عشان يوصله التذكير
+async function ensurePushSub() {
+  const reg = await getPushReg();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC) });
+  const pid = myPid();
+  if (!pid) return;
+  const j = sub.toJSON();
+  const id = await subId(j.endpoint);
+  const key = pid + "|" + id + "|" + new Date().toDateString();
+  if (pushSavedKey === key) return;
+  await setDoc(doc(firestore, "push_subs", id), {
+    pid, name: myEmpName || "", endpoint: j.endpoint, keys: j.keys || {},
+    ua: UA.slice(0, 180), updatedAt: Date.now()
+  });
+  pushSavedKey = key;
+}
+// لو قفل الإشعارات: نشيل جهازه من القائمة عشان تطلع له 🔕 عند المدير
+async function dropPushSub() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("sw.js");
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (!sub) return;
+    const id = await subId(sub.endpoint);
+    await deleteDoc(doc(firestore, "push_subs", id)).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  } catch (e) {}
+  pushSavedKey = "";
+}
+
+function openGate(kind) {
+  gateKind = kind;
+  const T = {
+    install: ["📲", "ثبّت التطبيق أولاً", "الإشعارات في الآيفون تشتغل بس من التطبيق المثبّت على الشاشة الرئيسية"],
+    browser: ["🌐", "افتح الموقع من المتصفح", ""],
+    ask: ["🔔", "لازم تفعّل الإشعارات", "عشان يوصلك تنبيه لما يكون عندك فواتير تنتظر اعتمادك. ما تقدر تكمل لين تفعّلها."],
+    denied: ["🔕", "الإشعارات مقفلة", "قفلت الإشعارات، وما تقدر تستخدم الموقع لين ترجع تفعّلها:"],
+    error: ["⚠️", "ما قدرنا نفعّل الإشعارات", "تأكد من الإنترنت واضغط حاول مرة ثانية."]
+  }[kind];
+  $("pgIcon").textContent = T[0]; $("pgTitle").textContent = T[1]; $("pgMsg").textContent = T[2];
+  let body = "", main = "", arrow = false;
+  if (kind === "install") {
+    if (IN_APP) {
+      body = "<ol><li>انسخ رابط الموقع وافتحه من متصفح <b>سفاري</b></li><li>بعدها كمّل خطوات التثبيت</li></ol>";
+    } else {
+      arrow = true;
+      body = "<ol><li>اضغط زر <b>المشاركة</b> تحت ⬆️<br><small style='color:var(--muted)'>(في بعض الأجهزة: اضغط <b>⋯</b> أول ثم <b>مشاركة</b>)</small></li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b> ثم <b>إضافة</b></li><li>افتح <b>غسان القابضة</b> من الشاشة الرئيسية، وادخل أرشيف الفواتير</li></ol>";
+    }
+  } else if (kind === "browser") {
+    $("pgMsg").textContent = "هذا المتصفح ما يدعم الإشعارات.";
+    body = IS_ANDROID ? "<ol><li>افتح الرابط من <b>كروم</b></li></ol>" : IS_IOS ? "<ol><li>افتح الرابط من <b>سفاري</b> وثبّته على الشاشة الرئيسية</li></ol>" : "<ol><li>افتح الموقع من <b>كروم</b> أو <b>سفاري</b> أو <b>إيدج</b></li></ol>";
+  } else if (kind === "ask") {
+    main = "🔔 تفعيل الإشعارات";
+  } else if (kind === "denied") {
+    body = IS_IOS
+      ? "<ol><li>افتح <b>الإعدادات</b> في الجوال</li><li>ادخل <b>الإشعارات</b> ثم <b>غسان القابضة</b></li><li>شغّل <b>السماح بالإشعارات</b> وارجع هنا</li></ol>"
+      : IS_ANDROID
+        ? (isStandalone()
+          ? "<ol><li>اضغط مطوّل على أيقونة <b>غسان القابضة</b> ثم ⓘ <b>معلومات التطبيق</b></li><li>ادخل <b>الإشعارات</b> وشغّلها وارجع هنا</li></ol>"
+          : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع فوق</li><li>ادخل <b>الأذونات</b> ثم <b>الإشعارات</b> واختر <b>سماح</b></li><li>ارجع واضغط تحققت</li></ol>")
+        : "<ol><li>اضغط القفل 🔒 جنب عنوان الموقع</li><li>خلّ <b>الإشعارات</b> على <b>سماح</b> وحدّث الصفحة</li></ol>";
+    main = "✅ فعّلتها، تحقق";
+  } else if (kind === "error") {
+    main = "🔄 حاول مرة ثانية";
+  }
+  $("pgBody").innerHTML = body;
+  $("pgMain").style.display = main ? "" : "none";
+  $("pgMain").textContent = main;
+  $("pgArrow").style.display = arrow ? "" : "none";
+  $("pushGate").classList.add("open");
+}
+function closeGate() { gateKind = ""; $("pushGate").classList.remove("open"); }
+
+async function checkPush() {
+  if (pushBusy || !auth.currentUser || $("app").style.display === "none") { if (!auth.currentUser) closeGate(); return; }
+  pushBusy = true;
+  try {
+    if (!pushSupported()) { openGate(IS_IOS && !isStandalone() ? "install" : "browser"); return; }
+    const perm = Notification.permission;
+    if (perm === "granted") {
+      try { await ensurePushSub(); closeGate(); }
+      catch (e) {
+        console.error("push", e);
+        // لو قاعدة البيانات رفضت الحفظ ما نقفل على الشخص (المشكلة مو منه)
+        if (e && e.code === "permission-denied") closeGate(); else openGate("error");
+      }
+      return;
+    }
+    if (perm === "denied") dropPushSub();
+    openGate(perm === "denied" ? "denied" : "ask");
+  } finally { pushBusy = false; }
+}
+$("pgMain").onclick = async () => {
+  if (gateKind === "ask" && pushSupported()) {
+    try { await Notification.requestPermission(); } catch (e) {}
+  }
+  checkPush();
+};
+$("pgLogout").onclick = () => { closeGate(); signOut(auth); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPush(); });
+
+// للمدير: علامة 🔔 / 🔕 جنب كل موظف
+function listenToPushSubs() {
+  if (pushSubsUnsub) pushSubsUnsub();
+  pushSubsUnsub = onSnapshot(collection(firestore, "push_subs"), snap => {
+    pushPids = new Set(snap.docs.map(d => d.data().pid).filter(Boolean));
+    renderEmployees();
+  }, err => console.error("push_subs", err));
+}
+const pushMark = code => {
+  const pid = employeesData[code]?.pid;
+  return pid && pushPids.has(pid) ? ' <span class="push-on">🔔 مفعّل الإشعارات</span>' : ' <span class="push-off">🔕 ما فعّل الإشعارات</span>';
+};
+
 /* ---------- تسجيل الدخول ---------- */
-function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; }
+function showLogin() { $("loginScreen").style.display = "block"; $("app").style.display = "none"; closeGate(); }
 function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
 function stopListeners() {
-  [unsubscribe, empUnsub, projUnsub, selfUnsub, peopleUnsub].forEach(u => { if (u) u(); });
-  unsubscribe = empUnsub = projUnsub = selfUnsub = peopleUnsub = null;
+  [unsubscribe, empUnsub, projUnsub, selfUnsub, peopleUnsub, pushSubsUnsub].forEach(u => { if (u) u(); });
+  unsubscribe = empUnsub = projUnsub = selfUnsub = peopleUnsub = pushSubsUnsub = null;
+  pushPids = new Set(); pushSavedKey = "";
 }
 
 function updateBadge() {
@@ -965,14 +1141,21 @@ function applyRole(admin, code) {
   filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
   dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
   sortDir = "desc"; $("sortSelect").value = sortDir;
-  filterStatus = "all"; $("statusFilter").value = "all";
+  filterStatus = "all";
+  // جاي من الإشعار: نعرض الفواتير اللي تنتظر اعتماده
+  if (new URLSearchParams(location.search).get("f") === "mine") {
+    filterStatus = "mine";
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
+  $("statusFilter").value = filterStatus;
   updateBadge();
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
   ["empManageBtn", "projManageBtn", "empFilter", "ohdaExportBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
   ["tilesBox", "exportBtn", "vatExportBtn", "pdfBtn", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
   filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
-  if (admin) listenToEmployees(); else { employeesMap = {}; employeesData = {}; }
+  if (admin) { listenToEmployees(); listenToPushSubs(); }
+  else { employeesMap = {}; employeesData = {}; if (pushSubsUnsub) { pushSubsUnsub(); pushSubsUnsub = null; } }
   listenToAttachments();
 }
 
@@ -987,6 +1170,7 @@ function enterApp(user, code, emp) {
   listenToProjects();
   listenToPeople();
   applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
+  setTimeout(checkPush, 300);
   if (!isEmail) {
     ensureMyPerson(code);
     selfUnsub = onSnapshot(doc(firestore, "employees", code), snap => {
@@ -1000,7 +1184,7 @@ function enterApp(user, code, emp) {
       const a = d.isAdmin === true;
       if (a !== isAdmin) applyRole(a, code);
       else if (!isAdmin && myPid() !== listenedPid) listenToAttachments();   // صار له رقم ثابت: نحمّل الفواتير المطلوبة منه
-      if (pidChanged || nameChanged) { ensureMyPerson(code); fillReqSelect("att", $("attReq").value); }
+      if (pidChanged || nameChanged) { ensureMyPerson(code); fillReqSelect("att", $("attReq").value); pushSavedKey = ""; checkPush(); }
     }, () => { signOut(auth); });
   }
 }
@@ -1147,7 +1331,7 @@ function renderEmployees() {
   $("empList").innerHTML = ids.length
     ? ids.map(id => `
       <div class="emp-row">
-        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}<br><span style="color:var(--muted)">الرقم السري: ${escapeHTML(id)}${employeesData[id]?.phone ? ' · 📱 ' + escapeHTML(employeesData[id].phone) : ''}</span></div>
+        <div><strong>${escapeHTML(employeesMap[id] || "بدون اسم")}</strong>${employeesData[id]?.isAdmin ? ' <span class="role-badge">مدير</span>' : ""}${pushMark(id)}<br><span style="color:var(--muted)">الرقم السري: ${escapeHTML(id)}${employeesData[id]?.phone ? ' · 📱 ' + escapeHTML(employeesData[id].phone) : ''}</span></div>
         <div style="display:flex;gap:6px">
           <button class="btn blue sm" data-empedit="${escapeHTML(id)}">تعديل</button>
           <button class="btn red sm" data-empdel="${escapeHTML(id)}">حذف</button>
