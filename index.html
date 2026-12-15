@@ -390,6 +390,8 @@ input[type=date]{min-width:0;width:100%}
       <button class="btn blue tile" id="empManageBtn" style="display:none"><span class="ti">👥</span><span>الموظفون</span></button>
       <button class="btn secondary tile" id="exportBtn" style="display:none" title="تصدير Excel"><span class="ti">📊</span><span>تصدير Excel</span></button>
       <button class="btn secondary tile" id="vatExportBtn" style="display:none" title="إكسل الضريبة"><span class="ti">🧾</span><span>إكسل الضريبة</span></button>
+      <button class="btn secondary tile" id="invNoBtn" style="display:none" title="رفع أرقام الفواتير من إكسل الضريبة"><span class="ti">📤</span><span>رفع الأرقام</span></button>
+      <input type="file" id="invNoFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
       <button class="btn secondary tile" id="ohdaExportBtn" style="display:none" title="إكسل للعهدة"><span class="ti">📥</span><span>إكسل للعهدة</span></button>
       <button class="btn secondary tile" id="pdfBtn" style="display:none" title="صور الفواتير PDF"><span class="ti">📄</span><span>صور PDF</span></button>
     </div>
@@ -1199,7 +1201,7 @@ function applyRole(admin, code) {
   $("statusFilter").value = filterStatus;
   updateBadge();
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
-  ["empManageBtn", "projManageBtn", "empFilter", "ohdaExportBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["empManageBtn", "projManageBtn", "empFilter", "ohdaExportBtn", "invNoBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
   ["tilesBox", "exportBtn", "vatExportBtn", "pdfBtn", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
   filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
@@ -2537,7 +2539,7 @@ $("saveEditBtn").onclick = async function() {
     const same = !newKey && old && old.vatNo === sellerInfo.vatNo && old.seller === sellerInfo.seller;
     const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
     upd.ocr = same ? { ...it.ocr, review: false }
-      : { ...(old || {}), key: newKey || ocrKey(it), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual", review: false };
+      : { ...(old || {}), ...keepInvNo(it), key: newKey || ocrKey(it), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual", review: false };
   } else if (newKey && qr) {
     upd.ocr = { key: newKey, vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
   }
@@ -2799,6 +2801,9 @@ async function readQRFromFile(file) {
 const ocrKey = item => String(item.imgLen || (item.imageUrl || "").length);
 // النتيجة المعتمدة: من الباركود وقت الرفع أو المُدخلة يدوياً، وبشرط إن الصورة ما تغيّرت
 const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a.ocr.key === ocrKey(a) && a.ocr.vatNo !== OWN_VAT) ? a.ocr : null;
+// رقم الفاتورة (يرفعه المدير من إكسل الضريبة): مربوط بالصورة، ولو تغيّرت الصورة ما يظهر الرقم القديم
+const keepInvNo = a => (a.ocr && a.ocr.invNo) ? { invNo: a.ocr.invNo, invKey: a.ocr.invKey || "" } : {};
+const invNoOf = a => (a.ocr && a.ocr.invNo && a.ocr.invKey === ocrKey(a)) ? a.ocr.invNo : ((ocrOf(a) || {}).invoiceNo || "");
 function qrDate(t) {
   t = toLatinDigits(t || "");
   let m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
@@ -2904,7 +2909,8 @@ $("vatExportBtn").onclick = async function() {
       const o = ocrOf(a);
       const vno = (o && o.vatNo) || "", seller = (o && o.seller) || "";
       const needCheck = !vno || (o && o.review === true);
-      const row = ws.addRow([(o && o.invoiceNo) || "", a.date || "", seller, vno, net, v, gross]);
+      const row = ws.addRow([invNoOf(a), a.date || "", seller, vno, net, v, gross]);
+      if (isAdmin) ws.getCell(row.number, 8).value = a.id;
       row.height = 24;
       row.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = center;
@@ -2919,6 +2925,9 @@ $("vatExportBtn").onclick = async function() {
         if (col === 7) c.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF9A3412" } };
       });
     });
+
+    // عمود مخفي للمدير: رمز كل فاتورة، عشان زر "رفع الأرقام" يحط كل رقم على فاتورته بالضبط
+    if (isAdmin) { ws.getCell("H3").value = INV_ID_HEADER; ws.getColumn(8).width = 26; ws.getColumn(8).hidden = true; }
 
     const tr = ws.addRow([`الإجمالي (عدد الفواتير: ${list.length})`, "", "", "", r2(netT), r2(vatT), r2(grossT)]);
     ws.mergeCells(`A${tr.number}:D${tr.number}`);
@@ -2948,6 +2957,84 @@ $("vatExportBtn").onclick = async function() {
   } finally {
     btn.disabled = false;
   }
+};
+
+/* ---------- رفع أرقام الفواتير من إكسل الضريبة (للمدير) ---------- */
+const INV_ID_HEADER = "رمز الفاتورة";
+function xlText(v) {
+  if (v == null) return "";
+  if (typeof v === "object") {
+    if (Array.isArray(v.richText)) return v.richText.map(x => x.text || "").join("").trim();
+    if ("result" in v) return xlText(v.result);
+    if ("text" in v) return xlText(v.text);
+    return "";
+  }
+  return String(v).trim();
+}
+async function readInvNoFile(file) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  for (const ws of wb.worksheets) {
+    let cNo = 0, cId = 0, hRow = 0;
+    for (let r = 1; r <= Math.min(10, ws.rowCount) && !hRow; r++) {
+      cNo = cId = 0;
+      ws.getRow(r).eachCell((c, col) => {
+        const t = xlText(c.value);
+        if (t === "رقم الفاتورة") cNo = col;
+        if (t === INV_ID_HEADER) cId = col;
+      });
+      if (cNo && cId) hRow = r;
+    }
+    if (!hRow) continue;
+    const m = new Map();
+    for (let r = hRow + 1; r <= ws.rowCount; r++) {
+      const id = xlText(ws.getRow(r).getCell(cId).value);
+      const no = toLatinDigits(xlText(ws.getRow(r).getCell(cNo).value)).trim();
+      if (id && no) m.set(id, no.slice(0, 60));
+    }
+    return m;
+  }
+  return null;
+}
+$("invNoBtn").onclick = () => { if (isAdmin) $("invNoFile").click(); };
+$("invNoFile").onchange = async function() {
+  const file = this.files[0];
+  this.value = "";
+  if (!file || !isAdmin) return;
+  if (typeof ExcelJS === "undefined") { alert("تعذر تحميل مكتبة Excel، تأكد من الاتصال بالإنترنت."); return; }
+  if (navigator.onLine === false) { alert("ما فيه اتصال بالإنترنت، حاول مرة ثانية."); return; }
+  const btn = $("invNoBtn"), label = btn.innerHTML;
+  btn.disabled = true;
+  let done = 0;
+  try {
+    const nums = await readInvNoFile(file);
+    if (!nums) { alert("هذا الملف ما فيه رموز الفواتير. استخدم ملف «إكسل الضريبة» اللي نزّلته من حساب المدير."); return; }
+    const fresh = [], diff = [];
+    let same = 0, missing = 0;
+    nums.forEach((no, id) => {
+      const it = attachments.find(a => a.id === id);
+      if (!it) { missing++; return; }
+      const cur = invNoOf(it);
+      if (cur === no) same++;
+      else (cur ? diff : fresh).push({ it, no });
+    });
+    let todo = fresh;
+    if (diff.length && confirm(`${diff.length} فاتورة لها رقم محفوظ يختلف عن الملف.\n\nموافق = استبدلها بأرقام الملف\nإلغاء = خل أرقامها القديمة`)) todo = fresh.concat(diff);
+    const info = (same ? `\nمحفوظة من قبل: ${same}` : "") + (missing ? `\nغير موجودة في الموقع: ${missing}` : "");
+    if (!todo.length) { alert("ما فيه أرقام جديدة للحفظ." + info); return; }
+    if (!confirm(`بيتم حفظ أرقام ${todo.length} فاتورة.${info}\n\nتأكيد الحفظ؟`)) return;
+    btn.textContent = "⏳ جاري الحفظ...";
+    for (let i = 0; i < todo.length; i += 400) {
+      const part = todo.slice(i, i + 400), b = writeBatch(firestore);
+      part.forEach(({ it, no }) => b.update(doc(firestore, "invoice_attachments", it.id), { "ocr.invNo": no, "ocr.invKey": ocrKey(it) }));
+      await b.commit();
+      done += part.length;
+    }
+    alert(`✅ تم حفظ أرقام ${done} فاتورة. بتلقاها في «إكسل الضريبة» كل ما حمّلته.`);
+  } catch (e) {
+    console.error(e);
+    alert("حدث خطأ أثناء رفع الأرقام: " + e.message + (done ? `\nانحفظ منها ${done}، ارفع الملف مرة ثانية لإكمال الباقي.` : ""));
+  } finally { btn.disabled = false; btn.innerHTML = label; }
 };
 
 /* ---------- تصدير Excel منسّق ---------- */
@@ -3229,7 +3316,7 @@ $("pdfBtn").onclick = async function() {
     for (let n = 0; n < list.length; n++) {
       btn.textContent = `جاري التجهيز ${n + 1}/${list.length}`;
       const item = list[n];
-      const c = await buildInvoiceCanvas(item, `${n + 1} / ${list.length}`, W, H);
+      const c = await buildInvoiceCanvas(item, `${n + 1} / ${list.length}` + (isAdmin ? `   |   ${item.id}` : ""), W, H);
       if (!c) continue;
       if (pages) pdf.addPage();
       pdf.addImage(c.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, PW, PH);
