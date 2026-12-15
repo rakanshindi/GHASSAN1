@@ -45,6 +45,16 @@ const subs = await db.collection("push_subs").get();
 const subPids = new Set(subs.docs.map(d => d.get("pid")).filter(Boolean));
 console.log("أجهزة مسجّلة:", subs.size, "— أشخاص مسجّلين:", subPids.size,
   "— عليهم فواتير وما لهم جهاز:", Object.keys(perPid).filter(p => !subPids.has(p)).length);
+// فحص كل شخص عليه فواتير وما له جهاز (بدون أسماء): هل هو المدير؟ حسابه موجود؟ فيه جهاز بنفس الاسم برقم ثاني؟
+const missing = Object.keys(perPid).filter(p => !subPids.has(p));
+if (missing.length) {
+  const [emps, ppl] = await Promise.all([db.collection("employees").get(), db.collection("people").get()]);
+  const empPids = emps.docs.map(d => d.get("pid")).filter(Boolean);
+  const nameOf = {}; ppl.forEach(d => { nameOf[d.id] = (d.get("name") || "").trim(); });
+  missing.forEach((p, i) => console.log(`شخص ${i + 1}: فواتير ${perPid[p]} — المدير: ${p === "admin"} — حسابه موجود: ${p === "admin" || empPids.includes(p)}`,
+    `— جهاز بنفس الاسم برقم ثاني: ${subs.docs.some(d => nameOf[p] && (d.get("name") || "").trim() === nameOf[p])}`,
+    `— حسابات بنفس الاسم: ${emps.docs.filter(d => (d.get("name") || "").trim() === nameOf[p]).length}`));
+}
 if (!subs.size) {
   // ما فيه ولا جهاز: نتأكد هل قواعد Firestore تسمح بحفظ الأجهزة
   try {
