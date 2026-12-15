@@ -2,7 +2,7 @@ name: تذكير الفواتير بانتظار الاعتماد
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
