@@ -1190,9 +1190,10 @@ function applyRole(admin, code) {
   dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
   sortDir = "desc"; $("sortSelect").value = sortDir;
   filterStatus = "all";
-  // جاي من الإشعار: نعرض الفواتير اللي تنتظر اعتماده
-  if (new URLSearchParams(location.search).get("f") === "mine") {
-    filterStatus = "mine";
+  // جاي من الإشعار: نعرض الفواتير اللي تنتظر اعتماده أو المرفوضة
+  const fromPush = new URLSearchParams(location.search).get("f");
+  if (fromPush === "mine" || fromPush === "rejected") {
+    filterStatus = fromPush;
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
   }
   $("statusFilter").value = filterStatus;

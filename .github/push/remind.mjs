@@ -1,4 +1,4 @@
-// تذكير كل 5 دقايق: يرسل إشعار لكل شخص عنده فواتير بانتظار اعتماده
+// كل 5 دقايق: تذكير لكل شخص عنده فواتير بانتظار اعتماده + إشعار مرة وحدة للموظف لما تنرفض فاتورته
 import admin from "firebase-admin";
 import webpush from "web-push";
 import crypto from "node:crypto";
@@ -45,16 +45,6 @@ const subs = await db.collection("push_subs").get();
 const subPids = new Set(subs.docs.map(d => d.get("pid")).filter(Boolean));
 console.log("أجهزة مسجّلة:", subs.size, "— أشخاص مسجّلين:", subPids.size,
   "— عليهم فواتير وما لهم جهاز:", Object.keys(perPid).filter(p => !subPids.has(p)).length);
-// فحص كل شخص عليه فواتير وما له جهاز (بدون أسماء): هل هو المدير؟ حسابه موجود؟ فيه جهاز بنفس الاسم برقم ثاني؟
-const missing = Object.keys(perPid).filter(p => !subPids.has(p));
-if (missing.length) {
-  const [emps, ppl] = await Promise.all([db.collection("employees").get(), db.collection("people").get()]);
-  const empPids = emps.docs.map(d => d.get("pid")).filter(Boolean);
-  const nameOf = {}; ppl.forEach(d => { nameOf[d.id] = (d.get("name") || "").trim(); });
-  missing.forEach((p, i) => console.log(`شخص ${i + 1}: فواتير ${perPid[p]} — المدير: ${p === "admin"} — حسابه موجود: ${p === "admin" || empPids.includes(p)}`,
-    `— جهاز بنفس الاسم برقم ثاني: ${subs.docs.some(d => nameOf[p] && (d.get("name") || "").trim() === nameOf[p])}`,
-    `— حسابات بنفس الاسم: ${emps.docs.filter(d => (d.get("name") || "").trim() === nameOf[p]).length}`));
-}
 if (!subs.size) {
   // ما فيه ولا جهاز: نتأكد هل قواعد Firestore تسمح بحفظ الأجهزة
   try {
@@ -64,18 +54,54 @@ if (!subs.size) {
   } catch (e) { console.log("ما قدرنا نقرأ القواعد:", e.code || e.message); }
 }
 let sent = 0, removed = 0, failed = 0;
-for (const s of subs.docs) {
+const gone = new Set();
+// يرسل لجهاز واحد ويرجّع: ok / gone / fail
+async function push(s, msg, opts) {
   const d = s.data();
-  const n = perPid[d.pid] || 0;
-  if (!n || !d.endpoint || !d.keys) continue;
-  const payload = JSON.stringify({ title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending" });
+  if (gone.has(s.id) || !d.endpoint || !d.keys) return "gone";
   try {
-    await webpush.sendNotification({ endpoint: d.endpoint, keys: d.keys }, payload, { TTL: 1800, urgency: "high", topic: "pending" });
-    sent++;
+    await webpush.sendNotification({ endpoint: d.endpoint, keys: d.keys }, JSON.stringify(msg), { urgency: "high", ...opts });
+    sent++; return "ok";
   } catch (e) {
-    if (e.statusCode === 404 || e.statusCode === 410) { await s.ref.delete(); removed++; }
-    else { failed++; console.log("فشل:", e.statusCode, e.body || e.message); }
+    if (e.statusCode === 404 || e.statusCode === 410) { await s.ref.delete(); gone.add(s.id); removed++; return "gone"; }
+    failed++; console.log("فشل:", e.statusCode || "", e.statusCode ? "" : e.message); return "fail";
   }
 }
+for (const s of subs.docs) {
+  const n = perPid[s.get("pid")] || 0;
+  if (n) await push(s, { title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending", f: "mine" }, { TTL: 1800, topic: "pending" });
+}
+
+// المرفوضة: إشعار مرة وحدة لكل رفض. done = الفواتير اللي خلصنا منها (رقم الفاتورة ← وقت الرفض)
+const rejRef = db.collection("push_state").doc("rejected");
+const rejected = await db.collection("invoice_attachments").where("status", "==", "rejected").get();
+const rejSnap = await rejRef.get();
+const before = rejSnap.exists ? (rejSnap.get("done") || {}) : null;
+const done = {};
+let news = 0;
+for (const inv of rejected.docs) {
+  const at = inv.get("statusAt") || 0;
+  // أول تشغيل: المرفوضة من قبل نسجلها بدون إشعار
+  if (!before || before[inv.id] === at) { done[inv.id] = at; continue; }
+  news++;
+  const code = inv.get("empCode") || "admin";
+  const pid = code === "admin" ? "admin" : (await db.collection("employees").doc(String(code)).get()).get("pid");
+  const amount = Number(inv.get("amount")) || 0;
+  const note = String(inv.get("statusNote") || "").trim().slice(0, 200);
+  const msg = {
+    title: "❌ فاتورتك انرفضت",
+    body: `المبلغ: ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ريال` + (note ? `\nالسبب: ${note}` : "") + "\nاضغط للتعديل وإعادة الإرسال",
+    tag: "rej-" + inv.id, f: "rejected"
+  };
+  const res = [];
+  for (const s of subs.docs) if (pid && s.get("pid") === pid) res.push(await push(s, msg, { TTL: 86400 }));
+  // فشل مؤقت في كل الأجهزة: نعيد المحاولة المرة الجاية (لين يوم واحد)
+  if (res.includes("fail") && !res.includes("ok") && Date.now() - at < 86400000) continue;
+  done[inv.id] = at;
+}
+const same = before && Object.keys(before).length === Object.keys(done).length && Object.keys(done).every(k => before[k] === done[k]);
+if (!same) await rejRef.set({ done });
+console.log("مرفوضة:", rejected.size, "— رفض جديد:", news, before ? "" : "(أول تشغيل: القديمة بدون إشعار)");
+
 console.log(`تم الإرسال: ${sent} — أجهزة محذوفة: ${removed} — فشل: ${failed}`);
 await stateRef.set({ at: Date.now(), sent, failed });

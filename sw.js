@@ -6,7 +6,7 @@ self.addEventListener("fetch", () => {});
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : "" }; }
-  const url = new URL("./?f=mine", self.registration.scope).href;
+  const url = new URL(d.f === "rejected" ? "./?f=rejected" : "./?f=mine", self.registration.scope).href;
   e.waitUntil(self.registration.showNotification(d.title || "فواتير بانتظار اعتمادك", {
     body: d.body || "",
     icon: "/rawabit/icons/icon-192.png",
