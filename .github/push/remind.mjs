@@ -24,6 +24,34 @@ if (curPub !== VAPID_PUBLIC) { fs.writeFileSync(pubFile, VAPID_PUBLIC + "\n"); c
 const db = admin.firestore();
 webpush.setVapidDetails("https://rakanshindi.github.io/GHASSAN1/", VAPID_PUBLIC, vapidPrivate);
 
+// نسخة احتياطية مرة كل يوم (backups/day_01 إلى day_31): بيانات الفواتير والموظفين والأسماء والمشاريع، بدون الصور
+try {
+  const day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  const ref = db.collection("backups").doc("day_" + day.slice(8));
+  if ((await ref.get()).get("day") !== day) {
+    const rows = [], counts = {};
+    for (const c of ["invoice_attachments", "employees", "people", "projects"]) {
+      const q = await db.collection(c).get();
+      counts[c] = q.size;
+      q.forEach(d => { const { thumb, imageUrl, ...x } = d.data(); rows.push(JSON.stringify([c, d.id, x])); });
+    }
+    if (!counts.invoice_attachments || !counts.employees) console.log("⚠️ النسخة الاحتياطية: ما فيه بيانات، ما كتبنا فوق القديمة");
+    else {
+      // كل جزء أقل من حد Firestore (1 ميجا)
+      const parts = [[]];
+      let size = 0;
+      for (const r of rows) {
+        const n = Buffer.byteLength(r) + 2;
+        if (size + n > 700000) { parts.push([]); size = 0; }
+        parts[parts.length - 1].push(r); size += n;
+      }
+      for (let i = 0; i < parts.length; i++) await ref.collection("parts").doc(String(i)).set({ day, json: "[" + parts[i].join(",") + "]" });
+      await ref.set({ day, at: Date.now(), parts: parts.length, counts });
+      console.log("نسخة احتياطية:", day, "— فواتير:", counts.invoice_attachments, "— أجزاء:", parts.length);
+    }
+  }
+} catch (e) { console.log("تعذرت النسخة الاحتياطية:", e.code || e.message); }
+
 // المؤقت الأساسي خارجي (workflow_dispatch) ومؤقت GitHub احتياطي: لو انرسل قبل أقل من 4 دقايق ما نكرر
 const stateRef = db.collection("push_state").doc("last");
 if (process.env.GITHUB_EVENT_NAME === "schedule") {
