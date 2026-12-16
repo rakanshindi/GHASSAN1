@@ -1786,6 +1786,10 @@ $("saveEmpEditBtn").onclick = async function() {
   if (newCode !== oldCode && newCode in employeesMap) { alert("هذا الرقم مستخدم من موظف آخر"); return; }
   const phone = toLatinDigits($("editEmpPhone").value).replace(/\s+/g, "");
   if (phone && !/^05\d{8}$/.test(phone)) { alert("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
+  const wasAdmin = employeesData[oldCode]?.isAdmin === true, ask = [];
+  if (newCode !== oldCode) ask.push("• الرقم السري بيتغير، ولازم يدخل بالرقم الجديد");
+  if (adminFlag !== wasAdmin) ask.push(adminFlag ? "• بيصير مدير ويشوف كل الفواتير ويعدل ويحذف" : "• بتنشال منه صلاحية المدير");
+  if (ask.length && !confirm(`تأكيد تعديل ${name}:\n\n${ask.join("\n")}\n\nمتأكد؟`)) return;
 
   const btn = this;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
@@ -2671,6 +2675,28 @@ async function onEditFileChosen() {
 $("editFileCamera").onchange = onEditFileChosen;
 $("editFileGallery").onchange = onEditFileChosen;
 
+// وش تغيّر في الفاتورة (لرسالة التأكيد قبل الحفظ)
+function editChanges(it, n) {
+  const L = [], o = ocrOf(it), yn = v => v === true ? "نعم" : v === false ? "لا" : "غير محددة";
+  const add = (k, a, b) => { if (String(a) !== String(b)) L.push(`• ${k}: من ${a || "فاضي"} إلى ${b || "فاضي"}`); };
+  add("المبلغ", money(it.amount), money(n.amount));
+  add("التاريخ", it.date || "", n.date);
+  const oT = itemTargets(it), sameT = [...oT].sort().join("|") === [...n.targets].sort().join("|");
+  if (!sameT) add("المشروع", oT.join(" + "), n.targets.join(" + "));
+  else if (oT.length > 1 && Math.round(Number(it.amount) * 100) === Math.round(n.amount * 100)) {
+    const was = {}; shares(it).forEach(x => was[x.name] = x.amount);
+    n.targets.forEach((t, i) => add("حصة " + t, money(was[t]), money(n.splits[i])));
+  }
+  add("شامل الضريبة", yn(it.vat), yn(n.vat));
+  if (n.seller) { add("اسم البائع", (o && o.seller) || "", n.seller.seller); add("الرقم الضريبي", (o && o.vatNo) || "", n.seller.vatNo); }
+  add("الملاحظة", it.note || "", n.note);
+  if (n.reqPid && n.reqPid !== (it.reqPid || "")) {
+    L.push(`• مين طلبها: من ${reqLabel(it) || "فاضي"} إلى ${byName(peopleMap[n.reqPid]?.name || "")}`);
+    if (!n.resend) L.push("⚠️ الفاتورة بترجع «بانتظار الاعتماد» عنده");
+  }
+  if (n.photo) L.push("• صورة الفاتورة: صورة جديدة");
+  return L;
+}
 $("saveEditBtn").onclick = async function() {
   if (!editingId) return;
   const resend = editMode === "resend";
@@ -2699,6 +2725,8 @@ $("saveEditBtn").onclick = async function() {
     if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
   }
   if (!confirmIfDuplicate(date, amount, editingId)) return;
+  const chg = editChanges(it, { targets: sp.names, splits, date, amount, vat: vatChoice === "yes", note, reqPid, seller: sellerInfo, photo: !!editBlob, resend });
+  if (chg.length && !confirm("تأكيد تعديل الفاتورة:\n\n" + chg.join("\n") + "\n\nمتأكد؟")) return;
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
   if (it.cusTo || Object.keys(cusToOf("edit", targets)).length) upd.cusTo = cusToOf("edit", targets);
   const btn = this, label = btn.textContent;
@@ -2805,6 +2833,7 @@ async function decide(status) {
   if (!it || !(apvUndo ? canUndoApv(it) && status === "rejected" : waitingForMe(it))) { closeApv(); return; }
   const note = $("apvNote").value.trim();
   if (status === "rejected" && !note) { alert("اكتب سبب الرفض في الملاحظة"); $("apvNote").focus(); return; }
+  if (status === "approved" && !confirm(`متأكد تعتمد الفاتورة؟\n\nالمبلغ: ${money(it.amount)}\nالمشروع: ${itemTargets(it).join(" + ") || "-"}\nرفعها: ${empLabel(it)}`)) return;
   const btns = [$("approveBtn"), $("rejectBtn")];
   btns.forEach(b => b.disabled = true);
   try {
@@ -3788,6 +3817,7 @@ async function cusDecide(status) {
   const r = cusRecs.find(x => x.id === cusApvId); if (!r || !cusWaitingMe(r)) return cusApvClose();
   const note = $("cusApvNote").value.trim();
   if (status === "rejected" && !note) return alert("اكتب سبب الرفض في الملاحظة");
+  if (status === "approved" && !confirm(`متأكد تعتمد العهدة؟\n\nالمبلغ: ${money(r.m)}\nمن: ${r.from ? pName(r.from) : "الشركة"}\nإلى: ${pName(r.to)}`)) return;
   const B = [$("cusOk"), $("cusNo")]; B.forEach(b => b.disabled = true);
   try { await updateDoc(doc(firestore, CUS, r.id), { status, statusNote: note, statusAt: Date.now() }); cusApvClose(); }
   catch (e) { cusErr(e); } finally { B.forEach(b => b.disabled = false); }
