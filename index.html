@@ -680,12 +680,12 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 <div class="modal-backdrop" id="apvModal">
   <div class="modal" style="max-width:440px">
     <div class="modal-header">
-      <h2>📝 اعتماد الفاتورة</h2>
+      <h2 id="apvTitle">📝 اعتماد الفاتورة</h2>
       <button class="close-btn" id="closeApvBtn">✕</button>
     </div>
     <div class="apv-details" id="apvDetails"></div>
     <div class="field">
-      <label>الملاحظة (إجبارية عند الرفض)</label>
+      <label id="apvNoteLbl">الملاحظة (إجبارية عند الرفض)</label>
       <textarea id="apvNote" rows="3" placeholder="اكتب ملاحظتك..."></textarea>
     </div>
     <div class="modal-footer">
@@ -984,7 +984,7 @@ let peopleUnsub = null;
 let filterStatus = "all";
 let editMode = "admin";  // admin | resend
 let editBlob = null, editPendingQR = null;
-let apvId = null;
+let apvId = null, apvUndo = false; // apvUndo: المدير يتراجع عن اعتماد فاتورة ويرفضها
 
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
@@ -1067,6 +1067,7 @@ const isMine = i => empCode ? i.empCode === empCode : (!i.empCode || i.empCode =
 const reqLabel = i => byName((i.reqPid && peopleMap[i.reqPid]?.name) || i.reqName || "");
 const STATUS_TXT = { pending: "⏳ بانتظار الاعتماد", approved: "✅ معتمدة", rejected: "❌ مرفوضة" };
 const statusTxt = i => STATUS_TXT[i.status] || "";
+const canUndoApv = i => isAdmin && i.status === "approved";
 const waitingForMe = i => i.status === "pending" && !!myPid() && i.reqPid === myPid();
 
 function listenToPeople() {
@@ -2207,6 +2208,7 @@ function renderTable() {
       <td class="actions">
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
           ${canDecide ? `<button class="btn green sm" data-act="decide" data-id="${escapeHTML(item.id)}">📝 اعتماد / رفض</button>` : ""}
+          ${canUndoApv(item) ? `<button class="btn secondary sm" data-act="undo" data-id="${escapeHTML(item.id)}">↩️ تراجع ورفض</button>` : ""}
           ${canResend ? `<button class="btn blue sm" data-act="resend" data-id="${escapeHTML(item.id)}">✏️ تعديل وإعادة إرسال</button>` : ""}
           ${isAdmin && hasImage(item) ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
@@ -2229,6 +2231,7 @@ $("attachmentsBody").addEventListener("click", e => {
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
   if (act === "resend") openEdit(el.dataset.id, "resend");
   if (act === "decide") openDecide(el.dataset.id);
+  if (act === "undo" && isAdmin) openDecide(el.dataset.id, true);
   if (act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
 
@@ -2755,10 +2758,14 @@ $("saveEditBtn").onclick = async function() {
 };
 
 /* ---------- اعتماد / رفض (الشخص المطلوب منه) ---------- */
-function openDecide(id) {
+function openDecide(id, undo = false) {
   const it = attachments.find(a => a.id === id);
-  if (!it || !waitingForMe(it)) return;
-  apvId = id;
+  if (!it || !(undo ? canUndoApv(it) : waitingForMe(it))) return;
+  apvId = id; apvUndo = undo;
+  $("apvTitle").textContent = undo ? "↩️ تراجع ورفض الفاتورة" : "📝 اعتماد الفاتورة";
+  $("apvNoteLbl").textContent = undo ? "سبب الرفض (إجباري)" : "الملاحظة (إجبارية عند الرفض)";
+  $("approveBtn").style.display = undo ? "none" : "";
+  $("rejectBtn").textContent = undo ? "↩️ تراجع ورفض" : "❌ رفض";
   const url = escapeHTML(thumbOf(it));
   $("apvDetails").innerHTML =
     `<div>👤 رفعها: <b>${escapeHTML(empLabel(it))}</b></div>` +
@@ -2795,7 +2802,7 @@ $("apvDetails").addEventListener("click", e => {
 });
 async function decide(status) {
   const it = attachments.find(a => a.id === apvId);
-  if (!it || !waitingForMe(it)) { closeApv(); return; }
+  if (!it || !(apvUndo ? canUndoApv(it) && status === "rejected" : waitingForMe(it))) { closeApv(); return; }
   const note = $("apvNote").value.trim();
   if (status === "rejected" && !note) { alert("اكتب سبب الرفض في الملاحظة"); $("apvNote").focus(); return; }
   const btns = [$("approveBtn"), $("rejectBtn")];
