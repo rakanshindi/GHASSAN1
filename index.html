@@ -3541,7 +3541,7 @@ function listenToCustody() {
     cusChanged();
   }, e => { console.warn("custody", e.code || e); cusOk = false; cusPaint(); }));
   cusUnsubs.push(onSnapshot(doc(firestore, CUS_META, "state"), s => { cusState = s.data() || {}; cusChanged(); }, () => {}));
-  if (isAdmin) cusUnsubs.push(onSnapshot(doc(firestore, CUS_META, "move"), s => {
+  if (isAdmin) cusUnsubs.push(onSnapshot(doc(firestore, CUS_META, "move"), { includeMetadataChanges: true }, s => {
     const d = s.data() || {}; cusNames = d.names || {}; cusDec = d.dec || {}; cusMoveLoaded = !s.metadata.fromCache; cusChanged();
   }, () => {}));
 }
