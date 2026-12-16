@@ -543,7 +543,12 @@ body.cus-open #invView{display:none}
     </div>
 
     <div class="field">
-      <label>مين طلب منك الفاتورة؟ *</label>
+      <label>💼 عهدة لشخص؟ (تنخصم منك وتنضاف له بعد الاعتماد)</label>
+      <select id="addCus" class="req-select"></select>
+    </div>
+
+    <div class="field">
+      <label id="addReqLbl">مين طلب منك الفاتورة؟ *</label>
       <select id="attReq" class="req-select"></select>
     </div>
 
@@ -612,7 +617,12 @@ body.cus-open #invView{display:none}
       <div class="qr-status" id="editQrStatus" style="display:none"></div>
     </div>
     <div class="field">
-      <label>مين طلب الفاتورة؟</label>
+      <label>💼 عهدة لشخص؟ (تنخصم منك وتنضاف له بعد الاعتماد)</label>
+      <select id="editCus" class="req-select"></select>
+    </div>
+
+    <div class="field">
+      <label id="editReqLbl">مين طلب الفاتورة؟</label>
       <select id="editReq" class="req-select"></select>
     </div>
     <div class="field">
@@ -801,17 +811,10 @@ body.cus-open #invView{display:none}
 <div class="modal-backdrop" id="cusModal">
   <div class="modal" style="max-width:460px">
     <div class="modal-header">
-      <h2 id="cusTitle">💼 تنزيل عهدة</h2>
+      <h2 id="cusTitle">💼 استلام عهدة من الشركة</h2>
       <button class="close-btn" id="cusClose">✕</button>
     </div>
     <div class="reject-box" id="cusRej" style="display:none"></div>
-    <div class="field" id="cusSrcBox" style="display:none">
-      <label>العهدة من مين؟ *</label>
-      <select id="cusSrc" class="req-select">
-        <option value="me">من عهدتي (تنخصم مني)</option>
-        <option value="co">من الشركة (ما تنخصم من أحد)</option>
-      </select>
-    </div>
     <div class="field" id="cusToBox">
       <label>العهدة لمين؟ *</label>
       <select id="cusTo" class="req-select"></select>
@@ -1946,6 +1949,7 @@ function renderPicker(key) {
       `<label class="picker-item"><input type="checkbox" data-name="${escapeHTML(n)}" ${set.has(n) ? "checked" : ""}> ${escapeHTML(n)}</label>`).join("");
   }
   renderSplit(key);
+  cusFillPick(key);
 }
 
 // حساب التقسيم: المبالغ المعدّلة يدوياً تبقى، والباقي يوزع بالتساوي على غير المعدّلة
@@ -2216,7 +2220,7 @@ function clearPreview() {
 }
 function resetAddForm() {
   splitMan.add = {};
-  pickers.add.clear();
+  pickers.add.clear(); cusPick.add = {};
   $("addPicker").querySelector(".picker-search").value = "";
   renderPicker("add");
   $("attDate").value = "";
@@ -2455,7 +2459,7 @@ $("saveAttachmentBtn").onclick = async function() {
 
   const reqPid = $("attReq").value;
 
-  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
+  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
   if (!reqPid) {
     alert(Object.keys(peopleMap).length ? "اختر مين طلب منك الفاتورة" : "قائمة الأسماء ما حمّلت. حدّث الصفحة، وإذا استمرت المشكلة كلّم المدير.");
     $("attReq").focus(); return;
@@ -2505,6 +2509,8 @@ $("saveAttachmentBtn").onclick = async function() {
       reqPid, reqName: peopleMap[reqPid]?.name || "",
       status: "pending", statusAt: Date.now()
     };
+    const cusTo = cusToOf("add", targets);
+    if (Object.keys(cusTo).length) rec.cusTo = cusTo;
     if (sellerInfo) {
       const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
       rec.ocr = { key: String(imageUrl.length), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual" };
@@ -2573,7 +2579,7 @@ function openEdit(id, mode) {
   // مين طلبها: المدير يقدر يغيّره، وصاحب الفاتورة المرفوضة يقدر يغيّره وقت إعادة الإرسال
   fillReqSelect("edit", item.reqPid || "");
   $("editReq").disabled = !(isAdmin || resend);
-  pickers.edit = new Set(itemTargets(item));
+  pickers.edit = new Set(itemTargets(item)); cusPick.edit = { ...(item.cusTo || {}) };
   splitMan.edit = {};
   if (itemTargets(item).length > 1) shares(item).forEach(x => splitMan.edit[x.name] = x.amount);
   $("editPicker").querySelector(".picker-search").value = "";
@@ -2645,7 +2651,7 @@ $("saveEditBtn").onclick = async function() {
   const amount = Number($("editAmount").value);
   const note = $("editNote").value.trim();
   const reqPid = $("editReq").value;
-  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل"); return; }
+  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
   if (!reqPid && (it.reqPid || resend)) { alert("اختر مين طلب الفاتورة"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
@@ -2664,6 +2670,7 @@ $("saveEditBtn").onclick = async function() {
   }
   if (!confirmIfDuplicate(date, amount, editingId)) return;
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
+  if (it.cusTo || Object.keys(cusToOf("edit", targets)).length) upd.cusTo = cusToOf("edit", targets);
   const btn = this, label = btn.textContent;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   // صورة جديدة (مدراء، أو صاحب الفاتورة المرفوضة)
@@ -2767,9 +2774,8 @@ async function decide(status) {
   const btns = [$("approveBtn"), $("rejectBtn")];
   btns.forEach(b => b.disabled = true);
   try {
-    await updateDoc(doc(firestore, "invoice_attachments", apvId), {
-      status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || ADMIN_NAME, statusByPid: myPid()
-    });
+    const id0 = apvId, upd = { status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || ADMIN_NAME, statusByPid: myPid() };
+    if (!(await cusApproveInv(it, status, upd))) await updateDoc(doc(firestore, "invoice_attachments", id0), upd);
     closeApv();
   } catch (e) {
     console.error(e);
@@ -3510,6 +3516,18 @@ function cusPidOfInv(i) {
   const p = employeesData[i.empCode]?.pid; if (p) return p;
   return pidByName(i.empName) || "n:" + GKEY(i.empName || i.empCode);
 }
+// صاحب العهدة في مشروع "عهدة فلان": الشخص المختار وقت الإرفاق، وإلا بالاسم
+function cusShareTo(i, name) {
+  const n = cusOwner(name); if (!n) return null;
+  const p = i.cusTo && i.cusTo[name];
+  return { n, pid: p && (p === "admin" || peopleMap[p]) ? p : pidByName(n) };
+}
+// اللي ينخصم من صاحب الفاتورة: كل المبلغ بأي حالة، إلا العهدة المرفوضة ترجع له لأنها ما وصلت لأحد
+function cusOut(i) {
+  let c = cents(i.amount);
+  if (i.status === "rejected") shares(i).forEach(s => { const t = cusShareTo(i, s.name); if (t && t.pid !== cusPidOfInv(i)) c -= cents(s.amount); });
+  return c / 100;
+}
 const cusLanded = i => !i.status || i.status === "approved";
 const cusWaitingMe = r => r.kind === "tr" && r.status === "pending" && !!myPid() && r.apv === myPid();
 
@@ -3535,11 +3553,13 @@ function cusChanged() { clearTimeout(cusT); cusT = setTimeout(() => { cusPaint()
 function cusUnits(invs, wantAll) {
   const out = [], unk = new Set();
   invs.forEach(i => shares(i).forEach((s, k) => {
-    const n = cusOwner(s.name); if (!n) return;
+    const to = cusShareTo(i, s.name); if (!to) return;
     if (!wantAll && !cusLanded(i)) return;
-    const pid = pidByName(n); if (!pid) { unk.add(n); return; }
+    // لو تغيّر اسم الشخص بعدين تبقى العهدة عليه
+    const was = cusRecs.find(r => r.id === `v_${i.id}_${k}` && r.pr === s.name);
+    const pid = to.pid || (was && (was.pid === "admin" || peopleMap[was.pid]) ? was.pid : ""); if (!pid) { unk.add(to.n); return; }
     if (pid === cusPidOfInv(i)) return;
-    out.push({ id: `v_${i.id}_${k}`, inv: i.id, pid, d: i.date || "", m: r2(s.amount), landed: cusLanded(i),
+    out.push({ id: `v_${i.id}_${k}`, inv: i.id, pid, d: i.date || "", m: r2(s.amount), pr: s.name, landed: cusLanded(i),
       t: `من ${empLabel(i)}${i.note ? " — " + i.note : ""}` });
   }));
   return { out, unk: [...unk] };
@@ -3553,8 +3573,8 @@ async function cusSync(force) {
   cur.forEach(r => { if (!want.has(r.id)) ops.push(b => b.delete(doc(firestore, CUS, r.id))); });
   want.forEach(u => {
     const c = cur.find(r => r.id === u.id);
-    if (c && c.pid === u.pid && c.d === u.d && cents(c.m) === cents(u.m) && c.t === u.t) return;
-    ops.push(b => b.set(doc(firestore, CUS, u.id), { kind: "in", src: "inv", inv: u.inv, pid: u.pid, pids: [u.pid], d: u.d, m: u.m, t: u.t, createdAt: c?.createdAt || Date.now() }));
+    if (c && c.pid === u.pid && c.d === u.d && cents(c.m) === cents(u.m) && c.t === u.t && c.pr === u.pr) return;
+    ops.push(b => b.set(doc(firestore, CUS, u.id), { ...cusInDoc(u), createdAt: c?.createdAt || Date.now() }));
   });
   if (!ops.length) return;
   cusSyncing = true;
@@ -3567,10 +3587,21 @@ async function cusCommit(ops, size = 300, onStep) {
   }
 }
 
+const cusInDoc = u => ({ kind: "in", src: "inv", inv: u.inv, pid: u.pid, pids: [u.pid], d: u.d, m: u.m, t: u.t, pr: u.pr, createdAt: Date.now() });
+// الموظف اعتمد فاتورة عهدة: تنزل للمستلم في نفس اللحظة (عند المدير تنزل تلقائياً)
+async function cusApproveInv(it, status, upd) {
+  if (isAdmin || status !== "approved" || !cusState.on || !it.cusTo) return false;
+  const U = cusUnits([{ ...it, status }]).out.filter(u => it.cusTo[u.pr] === u.pid); if (!U.length) return false;
+  try {
+    const b = writeBatch(firestore); b.update(doc(firestore, "invoice_attachments", it.id), upd);
+    U.forEach(u => b.set(doc(firestore, CUS, u.id), cusInDoc(u))); await b.commit(); return true;
+  } catch (e) { console.error("cusApproveInv", e); return false; }
+}
+
 /* ---------- حساب الأشخاص ---------- */
 function cusRows(pid) {
   const rows = [];
-  attachments.forEach(i => { if ((isAdmin || isMine(i)) && cusPidOfInv(i) === pid) rows.push({ side: "out", d: i.date || "", m: Number(i.amount) || 0,
+  attachments.forEach(i => { if ((isAdmin || isMine(i)) && cusPidOfInv(i) === pid) rows.push({ side: "out", d: i.date || "", m: cusOut(i),
     ttl: itemTargets(i).join(" + ") || "فاتورة", t: i.note || "", inv: i, at: i.createdAt || 0 }); });
   cusRecs.forEach(r => {
     if (r.kind === "in" && r.pid === pid) rows.push({ side: "in", d: r.d || "", m: r.m, ttl: "استلام عهدة", t: r.t || "", rec: r, at: r.createdAt || 0 });
@@ -3636,7 +3667,7 @@ function cusRender() {
   const wait = cusRecs.filter(r => r.kind === "tr" && r.status !== "approved" && (one && isAdmin ? [r.from, r.to].includes(pid) : true))
     .sort((a, b) => cusWaitingMe(b) - cusWaitingMe(a) || b.createdAt - a.createdAt);
   let h = `<div class="cus-head"><button class="btn secondary sm" data-cus="back" data-gh-safe>→ رجوع</button><h2>💼 ${one ? (isAdmin ? escapeHTML(pName(pid)) : "عهدتي") : "العهدة"}</h2>
-    <button class="btn green sm" data-cus="new">➕ تنزيل عهدة</button>${isAdmin && !one ? `<button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
+    <button class="btn green sm" data-cus="give">➕ تنزيل عهدة</button>${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
   if (isAdmin && !one && !cusState.on) h += `<div class="cus-warn">العهد لسه ما انتقلت من موقع العهدة، فالأرصدة هنا مو كاملة والموظفون ما يشوفون هذي الصفحة. اضغط "🔄 نقل من موقع العهدة".</div>`;
   if (isAdmin && !one && cusState.on) {
     const unk = cusUnits(attachments).unk;
@@ -3671,7 +3702,8 @@ $("cusView").addEventListener("click", async e => {
   else if (a === "open") { cusSel = b.dataset.pid; cusTab = "all"; cusFrom = cusTo = ""; cusRender(); window.scrollTo(0, 0); }
   else if (a === "tab") { cusTab = b.dataset.k; cusRender(); }
   else if (a === "clr") { cusFrom = cusTo = ""; cusRender(); }
-  else if (a === "new") cusForm();
+  else if (a === "give") { $("openAddModalBtn").click(); $("addCus").focus(); }
+  else if (a === "new" && isAdmin) { cusForm(); if (cusSel) $("cusTo").value = cusSel; }
   else if (a === "pdf") cusPdfOpen(b.dataset.pid);
   else if (a === "inv") viewInvoiceImage(id);
   else if (a === "img" && r) cusViewImg(r);
@@ -3699,22 +3731,17 @@ async function cusViewImg(r) {
   catch (_) { $("viewModalTitle").textContent = "تعذر تحميل الصورة، تأكد من الاتصال"; }
 }
 
-/* ---------- تنزيل عهدة ---------- */
+/* ---------- استلام عهدة من الشركة (للمدير): تنزل للشخص بعد الاعتماد وما تنخصم من أحد.
+   تنزيل العهدة من شخص لشخص يصير من "إرفاق جديد" ---------- */
 const cusOpts = (L, val) => `<option value="">— اختر الشخص —</option>` + L.map(p => `<option value="${escapeHTML(p)}"${p === val ? " selected" : ""}>${peopleMap[p]?.isAdmin ? "🛡️ " : "👤 "}${escapeHTML(pName(p))}</option>`).join("");
 const cusSortP = L => L.sort((a, b) => (b === "admin") - (a === "admin") || pName(a).localeCompare(pName(b), "ar"));
-function cusFillTo(val) {
-  const co = isAdmin && $("cusSrc").value === "co";
-  $("cusTo").innerHTML = cusOpts(cusSortP(Object.keys(peopleMap).filter(p => (peopleMap[p].active !== false || peopleMap[p].cus) && (co || p !== myPid()))), val);
-}
-$("cusSrc").onchange = () => cusFillTo($("cusTo").value);
+const cusTargets = () => cusSortP(Object.keys(peopleMap).filter(p => peopleMap[p].active !== false || peopleMap[p].cus));
 function cusForm(r, mode) {
   cusEditId = r ? r.id : null; cusEditMode = mode || ""; cusBlob = null;
   const ed = mode === "edit";
-  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : r ? "✏️ تعديل وإعادة إرسال" : "💼 تنزيل عهدة";
-  $("cusSrcBox").style.display = isAdmin && !ed ? "" : "none";
+  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : r ? "✏️ تعديل وإعادة إرسال" : "💼 استلام عهدة من الشركة";
   ["cusToBox", "cusApvBox", "cusImgBox"].forEach(k => $(k).style.display = ed ? "none" : "");
-  $("cusSrc").value = r && !r.from ? "co" : "me";
-  cusFillTo(r?.to || "");
+  $("cusTo").innerHTML = cusOpts(cusTargets(), r?.to || "");
   $("cusApv").innerHTML = cusOpts(cusSortP(Object.keys(peopleMap).filter(p => peopleMap[p].active !== false && p !== myPid())), r?.apv || "");
   $("cusDate").value = r ? r.d || "" : localDate(); $("cusAmount").value = r ? r.m : ""; $("cusNote").value = r ? r.t || "" : "";
   $("cusRej").style.display = mode === "resend" ? "" : "none"; $("cusRej").textContent = r?.statusNote ? "سبب الرفض: " + r.statusNote : "";
@@ -3733,6 +3760,7 @@ $("cusFile").onchange = async function () {
 };
 const cusErr = e => alert(e.code === "permission-denied" ? "تعذر الحفظ: ما عندك صلاحية." : "تعذر الحفظ: " + (e.message || e));
 $("cusSave").onclick = async function () {
+  if (!isAdmin) return;
   const d = $("cusDate").value, m = r2($("cusAmount").value), t = $("cusNote").value.trim();
   if (!d) return alert("اختر التاريخ"); if (!(m > 0)) return alert("اكتب المبلغ");
   if (window.GHGuard && !GHGuard.canWrite()) return;
@@ -3744,7 +3772,7 @@ $("cusSave").onclick = async function () {
     try { await updateDoc(doc(firestore, CUS, old.id), { d, m, t, ed: true }); cusFormClose(); } catch (e) { cusErr(e); } finally { btn.disabled = false; }
     return;
   }
-  const from = isAdmin && $("cusSrc").value === "co" ? "" : myPid(), to = $("cusTo").value, apv = $("cusApv").value;
+  const from = "", to = $("cusTo").value, apv = $("cusApv").value;
   if (!to) return alert("اختر العهدة لمين"); if (!apv) return alert("اختر مين يعتمدها");
   if (!old && cusRecs.some(r => r.kind === "tr" && r.status !== "rejected" && r.from === from && r.to === to && r.d === d && cents(r.m) === cents(m)) &&
     !confirm("⚠️ فيه عهدة مسجلة لنفس الشخص بنفس المبلغ والتاريخ.\nتسجلها مرة ثانية؟")) return;
@@ -3817,6 +3845,24 @@ function cusLink(pid) {
     await cusCommit(ops); await deleteDoc(doc(firestore, "people", pid)); cusSel = v; cusChanged();
   });
 }
+
+/* ---------- العهدة في نافذة "إرفاق جديد" والتعديل: اختيار اسم الشخص يضيف مشروع "عهدة فلان" ---------- */
+const cusProjName = pid => { const k = GKEY(pName(pid)); return Object.values(projectsMap).find(n => cusOwner(n) && GKEY(cusOwner(n)) === k) || "عهدة " + pName(pid); };
+const cusPick = { add: {}, edit: {} }; // اسم مشروع العهدة -> الشخص
+function cusFillPick(key) {
+  const sel = $(key + "Cus"), own = key === "edit" && editingId ? cusPidOfInv(attachments.find(a => a.id === editingId) || {}) : myPid(), set = pickers[key];
+  const L = cusTargets().filter(p => p !== own), cur = [...set].find(n => cusOwner(n));
+  const val = cur ? (cusPick[key][cur] || L.find(p => cusProjName(p) === cur) || "") : "";
+  sel.innerHTML = `<option value="">— لا، فاتورة عادية —</option>` + L.map(p => `<option value="${escapeHTML(p)}"${p === val ? " selected" : ""}>👤 ${escapeHTML(pName(p))}</option>`).join("");
+  $(key + "ReqLbl").textContent = cur ? "مين يعتمد العهدة؟ *" : key === "add" ? "مين طلب منك الفاتورة؟ *" : "مين طلب الفاتورة؟";
+}
+["add", "edit"].forEach(key => $(key + "Cus").onchange = function () {
+  const set = pickers[key]; [...set].filter(n => cusOwner(n)).forEach(n => set.delete(n)); cusPick[key] = {};
+  if (this.value) { const n = cusProjName(this.value); set.add(n); cusPick[key][n] = this.value; if (set.size === 1 && !vatSel(key === "add" ? "att" : "edit")) setVatRadios(key === "add" ? "att" : "edit", "no"); }
+  renderPicker(key);
+});
+// ينحفظ مع الفاتورة رقم الشخص الثابت، عشان ما تتأثر لو تغيّر اسمه
+function cusToOf(key, targets) { const o = {}; targets.forEach(n => { if (cusOwner(n) && cusPick[key][n]) o[n] = cusPick[key][n]; }); return o; }
 
 /* ---------- PDF: كشف العهدة + صور الفواتير ---------- */
 function cusPdfOpen(pid) { cusPdfPid = pid; $("cusPdfTitle").textContent = "📄 عهدة " + pName(pid); $("cusPdfFrom").value = cusSel ? cusFrom : ""; $("cusPdfTo").value = cusSel ? cusTo : ""; $("cusPdfModal").classList.add("open"); }
@@ -3951,7 +3997,7 @@ function cusMoveMatch() {
   peopleMap = { ...peopleMap }; MV.newP.forEach(p => { peopleMap["c_" + p.id] = { name: p.n, isAdmin: false, active: false, cus: true }; });
   try {
     const units = cusUnits(attachments, true).out; MV.units = units;
-    MV.invPid = new Map(attachments.map(i => [i.id, cusPidOfInv(i)]));
+    MV.invPid = new Map(attachments.map(i => [i.id, cusPidOfInv(i)])); MV.out = new Map(attachments.map(i => [i.id, cents(cusOut(i))]));
     const linkX = {}, linkC = {}, used = new Set();
     const go = (arr, link) => arr.forEach(x => { if (x.g && invs.has(x.g)) { (link[x.g] = link[x.g] || []).push(x); used.add((link === linkX ? "x" : "c") + x.g); } else if (x.g) gone.push({ x, k: link === linkX ? "x" : "c" }); });
     go(D.x, linkX); go(D.c, linkC);
@@ -4009,9 +4055,9 @@ function cusMoveReview() {
   }));
   // الفواتير = المصاريف
   attachments.forEach(i => {
-    const p = MV.invPid.get(i.id), c = cents(i.amount), L = linkX[i.id]; B(after, p).o += c;
+    const p = MV.invPid.get(i.id), c = MV.out.get(i.id), L = linkX[i.id]; B(after, p).o += c;
     if (!L) return W(p, "o", "فواتير في غسان 1 ما كانت في العهدة", c);
-    const d = { [p]: c }; L.forEach(x => { const q = map[x.p]; if (q) d[q] = (d[q] || 0) - cents(mvAmt(x.m)); }); Object.entries(d).forEach(([q, v]) => W(q, "o", "فواتير مبلغها أو صاحبها مختلف (اعتمدنا غسان 1)", v));
+    const d = { [p]: c }; L.forEach(x => { const q = map[x.p]; if (q) d[q] = (d[q] || 0) - cents(mvAmt(x.m)); }); Object.entries(d).forEach(([q, v]) => W(q, "o", c < cents(i.amount) ? "عهدة مرفوضة رجعت لصاحبها" : "فواتير مبلغها أو صاحبها مختلف (اعتمدنا غسان 1)", v));
   });
   const byInv = {}; MV.units.forEach(u => (byInv[u.inv] = byInv[u.inv] || []).push(u));
   new Set([...Object.keys(byInv), ...Object.keys(linkC)]).forEach(id => {
