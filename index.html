@@ -446,6 +446,7 @@ body.cus-open #invView{display:none}
   <div id="cusView"></div>
   <div id="invView">
   <button type="button" class="pending-bar" id="cusBar"></button>
+  <button type="button" class="pending-bar" id="cusLinkBar"></button>
   <button type="button" class="pending-bar" id="pendingBar"></button>
 
   <div class="stats">
@@ -886,7 +887,7 @@ body.cus-open #invView{display:none}
 <div class="modal-backdrop" id="cusMoveModal">
   <div class="modal" style="max-width:760px">
     <div class="modal-header">
-      <h2>🔄 نقل العهد من موقع العهدة</h2>
+      <h2 id="cusMoveTitle">🔄 نقل العهد من موقع العهدة</h2>
       <button class="close-btn" id="cusMoveClose">✕</button>
     </div>
     <div class="cus-mv" id="cusMoveBody"></div>
@@ -1930,7 +1931,8 @@ function renderPicker(key) {
   const q = root.querySelector(".picker-search").value.trim().toLowerCase();
   root.querySelector(".chips").innerHTML = [...set].map(n =>
     `<span class="tag">${escapeHTML(n)} <b data-rm="${escapeHTML(n)}">✕</b></span>`).join("");
-  const names = [...new Set([...Object.values(projectsMap), ...Object.keys(cusPickList(key)), ...set])].filter(Boolean)
+  const cusL = cusPickList(key);
+  const names = [...new Set([...Object.values(projectsMap), ...Object.keys(cusL), ...set])].filter(n => n && cusShowProj(key, cusL, n))
     .sort((x, y) => !!cusOwner(x) - !!cusOwner(y) || x.localeCompare(y, "ar"))
     .filter(n => n.toLowerCase().includes(q));
   const sepAt = names.findIndex(n => cusOwner(n));
@@ -3493,7 +3495,7 @@ $("pdfBtn").onclick = async function() {
    custody/{id}: kind = in (استلام) | exp (مصروف منقول بدون فاتورة) | tr (تنزيل عهدة من شخص لشخص بالاعتماد)
    المصاريف نفسها هي فواتير الموقع (ما تنكتب مرة ثانية)، فأي تعديل على الفاتورة ينعكس على العهدة */
 const CUS = "custody", CUS_IMG = "custody_images", CUS_META = "custody_meta";
-let cusRecs = [], cusOk = false, cusFresh = false, cusUnsubs = [], cusState = {}, cusNames = {}, cusDec = {}, cusMoveLoaded = false;
+let cusRecs = [], cusOk = false, cusFresh = false, cusUnsubs = [], cusState = {}, cusNames = {}, cusDec = {}, cusNoLink = {}, cusMoveLoaded = false;
 let cusSel = "", cusTab = "all", cusFrom = "", cusTo = "", cusEditId = null, cusEditMode = "", cusBlob = null, cusApvId = null, cusPdfPid = "";
 const GKEY = v => toLatinDigits(String(v == null ? "" : v)).replace(/[​-‏‪-‮⁦-⁩﻿ ]/g, " ")
   .replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, "").toLowerCase();
@@ -3504,8 +3506,10 @@ const pidByName = n => {
   const k = GKEY(n); if (!k) return "";
   const s = cusNames["n:" + k]; if (s && (s === "admin" || peopleMap[s])) return s;
   const L = Object.keys(peopleMap).filter(p => GKEY(peopleMap[p].name) === k);
-  return L.find(p => peopleMap[p].active !== false) || L[0] || "";
+  // اللي بدون حساب أول: لو سجّل أحد بنفس الاسم ما تتحول له العهدة إلا لما المدير يربطه
+  return L.find(p => peopleMap[p].cus) || L.find(p => peopleMap[p].active !== false) || L[0] || "";
 };
+const cusHid = p => (cusState.hide || []).includes(p); // محذوف من العهدة وحركاته محفوظة
 function cusPidOfInv(i) {
   if (!i.empCode || i.empCode === "admin") return "admin";
   if (empCode && i.empCode === empCode && myPid()) return myPid();
@@ -3534,7 +3538,7 @@ function listenToCustody() {
   }, e => { console.warn("custody", e.code || e); cusOk = false; cusPaint(); }));
   cusUnsubs.push(onSnapshot(doc(firestore, CUS_META, "state"), s => { cusState = s.data() || {}; cusChanged(); }, () => {}));
   if (isAdmin) cusUnsubs.push(onSnapshot(doc(firestore, CUS_META, "move"), { includeMetadataChanges: true }, s => {
-    const d = s.data() || {}; cusNames = d.names || {}; cusDec = d.dec || {}; cusMoveLoaded = !s.metadata.fromCache; cusChanged();
+    const d = s.data() || {}; cusNames = d.names || {}; cusDec = d.dec || {}; cusNoLink = d.no || {}; cusMoveLoaded = !s.metadata.fromCache; cusChanged();
   }, () => {}));
 }
 let cusT = null;
@@ -3620,6 +3624,12 @@ function cusPeople() {
 const cusEq = (t, mine) => `<div class="cus-eq"><div class="in"><small>${mine ? "استلمت" : "استلم"}</small><b>${money(t.i)}</b></div><div class="out"><small>${mine ? "صرفت" : "صرف"}</small><b>${money(t.o)}</b></div>` +
   `<div class="${t.b < 0 ? "neg" : "pos"}"><small>${t.b < 0 ? (mine ? "لك عندنا" : "له عندنا") : (mine ? "الباقي معك" : "الباقي معه")}</small><b>${money(Math.abs(t.b))}</b></div></div>`;
 
+// شخص بدون حساب، وفيه حساب مسجل بنفس اسمه: [الشخص، الحساب]
+const cusLinkable = () => Object.keys(peopleMap).filter(p => peopleMap[p].cus && !cusHid(p)).map(p => {
+  const v = Object.keys(peopleMap).find(q => q !== p && !peopleMap[q].cus && peopleMap[q].active !== false && GKEY(peopleMap[q].name) === GKEY(peopleMap[p].name) && cusNoLink[p] !== q);
+  return v ? [p, v] : null; }).filter(Boolean);
+const cusPhone = v => Object.values(employeesData).find(d => d.pid === v)?.phone || "";
+
 /* ---------- الصفحة ---------- */
 const cusVisible = () => cusOk && (isAdmin || cusState.on === true);
 function cusPaint() {
@@ -3628,11 +3638,13 @@ function cusPaint() {
   const n = vis ? cusRecs.filter(cusWaitingMe).length : 0, bar = $("cusBar");
   bar.style.display = n ? "block" : "none";
   bar.textContent = n === 1 ? "💼 عندك عهدة وحدة بانتظار اعتمادك" : `💼 عندك ${n} عهد بانتظار اعتمادك`;
+  const lk = vis && isAdmin ? cusLinkable() : [], lb = $("cusLinkBar"); lb.style.display = lk.length ? "block" : "none";
+  lb.textContent = lk.length === 1 ? `🔗 ${pName(lk[0][0])} سوّى حساب، اضغط لربطه بعهدته` : `🔗 ${lk.length} أشخاص سوّوا حسابات، اضغط لربطهم بعهدهم`;
   if (!vis) document.body.classList.remove("cus-open");
   if (document.body.classList.contains("cus-open")) cusRender();
 }
 function cusOpen() { if (!cusVisible()) return; cusSel = isAdmin ? "" : myPid(); cusTab = "all"; cusFrom = cusTo = ""; document.body.classList.add("cus-open"); cusRender(); window.scrollTo(0, 0); }
-$("cusBtn").onclick = cusOpen; $("cusBar").onclick = cusOpen;
+$("cusBtn").onclick = cusOpen; $("cusBar").onclick = cusOpen; $("cusLinkBar").onclick = cusOpen;
 const cusTrLine = r => `${r.from ? escapeHTML(pName(r.from)) : "الشركة"} ← ${escapeHTML(pName(r.to))}`;
 function cusTrCard(r) {
   const mineBy = r.by === myPid();
@@ -3663,23 +3675,26 @@ function cusRender() {
   const wait = cusRecs.filter(r => r.kind === "tr" && r.status !== "approved" && (one && isAdmin ? [r.from, r.to].includes(pid) : true))
     .sort((a, b) => cusWaitingMe(b) - cusWaitingMe(a) || b.createdAt - a.createdAt);
   let h = `<div class="cus-head"><button class="btn secondary sm" data-cus="back" data-gh-safe>→ رجوع</button><h2>💼 ${one ? (isAdmin ? escapeHTML(pName(pid)) : "عهدتي") : "العهدة"}</h2>
-    <button class="btn green sm" data-cus="give">➕ تنزيل عهدة</button>${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
+    <button class="btn green sm" data-cus="give">➕ تنزيل عهدة</button>${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="addp">➕ شخص جديد</button><button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
   if (isAdmin && !one && !cusState.on) h += `<div class="cus-warn">العهد لسه ما انتقلت من موقع العهدة، فالأرصدة هنا مو كاملة والموظفون ما يشوفون هذي الصفحة. اضغط "🔄 نقل من موقع العهدة".</div>`;
+  if (isAdmin && !one) cusLinkable().forEach(([p, v]) => { h += `<div class="cus-warn">🔗 <b>${escapeHTML(pName(p))}</b> سوّى حساب${cusPhone(v) ? ` (جواله ${escapeHTML(cusPhone(v))})` : ""}، تربطه بعهدته؟<div style="display:flex;gap:6px;margin-top:8px"><button class="btn green sm" data-cus="linkto" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">🔗 ربط</button><button class="btn secondary sm" data-cus="nolink" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">مو هو</button></div></div>`; });
   if (isAdmin && !one && cusState.on) {
     const unk = cusUnits(attachments).unk;
     if (unk.length) h += `<div class="cus-warn">هذي الأسماء في مشاريع "عهدة فلان" وما لقينا لها شخص، فما نزلت لأحد: ${unk.map(n => `<button class="btn secondary sm" data-cus="who" data-n="${escapeHTML(n)}">${escapeHTML(n)}</button>`).join(" ")}</div>`;
   }
   if (wait.length) h += `<div class="cus-box"><h3>⏳ عهد ما انعتمدت (ما تنحسب في الرصيد)</h3>${wait.map(cusTrCard).join("")}</div>`;
   if (!one) {
-    const L = cusPeople().map(p => ({ p, n: pName(p), t: cusTot(cusRows(p)), w: cusHeld(p, "pending") })).sort((a, b) => a.n.localeCompare(b.n, "ar"));
+    const all = cusPeople(), gone = all.filter(cusHid), L = all.filter(p => !cusHid(p)).map(p => ({ p, n: pName(p), t: cusTot(cusRows(p)), w: cusHeld(p, "pending") })).sort((a, b) => a.n.localeCompare(b.n, "ar"));
     const T = L.reduce((s, x) => ({ i: s.i + cents(x.t.i), o: s.o + cents(x.t.o) }), { i: 0, o: 0 });
     h += `<div class="cus-box"><h3>الإجمالي</h3>${cusEq({ i: T.i / 100, o: T.o / 100, b: (T.i - T.o) / 100 }).replace("الباقي معه", "الباقي معهم").replace("له عندنا", "لهم عندنا")}</div>`;
     h += L.length ? `<div class="cus-grid">${L.map(x => `<div class="cus-p" data-cus="open" data-pid="${escapeHTML(x.p)}"><div class="nm"><b>👤 ${escapeHTML(x.n)}</b><button class="cus-ic" data-cus="pdf" data-pid="${escapeHTML(x.p)}" aria-label="PDF ${escapeHTML(x.n)}">📄 PDF</button></div>${cusEq(x.t)}${x.w.length ? `<div class="cus-hold">⏳ بانتظار الاعتماد (ما انحسبت): ${x.w.length} — ${money(cusSum(x.w, "out"))}</div>` : ""}</div>`).join("")}</div>` : `<div class="empty">ما فيه أشخاص بعد</div>`;
+    if (gone.length) h += `<details class="cus-box" style="margin-top:12px"><summary><b>🗑️ محذوفين من العهدة: ${gone.length}</b><small>حركاتهم محفوظة وما تدخل في الإجمالي</small></summary>${gone.map(p => { const b = cusTot(cusRows(p)).b; return `<div class="cus-r"><div class="tx"><b>${escapeHTML(pName(p))}</b><div class="ac"><button class="btn secondary sm" data-cus="open" data-pid="${escapeHTML(p)}">عرض</button><button class="btn blue sm" data-cus="unhide" data-pid="${escapeHTML(p)}">↩️ إرجاع</button></div></div><div class="am ${b < 0 ? "out" : "in"}">${money(b)}</div></div>`; }).join("")}</details>`;
   } else {
     const all = cusRows(pid), per = all.filter(x => cusInPer(x, cusFrom, cusTo)), t = cusTot(all);
     const list = per.filter(x => cusTab === "all" || x.side === cusTab).reverse();
     h += `<div class="cus-box"><h3>الرصيد</h3>${cusEq(t, !isAdmin)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-cus="pdf" data-pid="${escapeHTML(pid)}">📄 PDF العهدة مع الصور</button>
-      ${isAdmin && peopleMap[pid]?.cus ? `<button class="btn secondary sm" data-cus="link" data-pid="${escapeHTML(pid)}">🔗 ربط بحساب موظف</button>` : ""}</div></div>
+      ${isAdmin && peopleMap[pid]?.cus ? `<button class="btn secondary sm" data-cus="link" data-pid="${escapeHTML(pid)}">🔗 ربط بحساب موظف</button>` : ""}
+      ${isAdmin && pid !== "admin" && peopleMap[pid] ? (cusHid(pid) ? `<button class="btn blue sm" data-cus="unhide" data-pid="${escapeHTML(pid)}">↩️ إرجاع للعهدة</button>` : `<button class="btn red sm" data-cus="delp" data-pid="${escapeHTML(pid)}">🗑️ حذف الشخص</button>`) : ""}</div></div>
       ${[["pending", "⏳ فواتير بانتظار الاعتماد", "تنحسب مصروف بعد الاعتماد"], ["rejected", "❌ فواتير مرفوضة", "ما تنحسب مصروف"]].map(([k, l, n]) => { const H = cusHeld(pid, k); return H.length ? `<details class="cus-box"><summary><b>${l}: ${H.length} — ${money(cusSum(H, "out"))}</b><small>${n}</small></summary>${H.map(cusRowHTML).join("")}</details>` : ""; }).join("")}
       <div class="cus-box"><div class="cus-tabs">${[["all", "الكل"], ["in", "العهدة"], ["out", "المصاريف"]].map(([k, l]) => `<button class="${cusTab === k ? "on" : ""}" data-cus="tab" data-k="${k}">${l}</button>`).join("")}</div>
       <div class="cus-per"><span>من</span><input type="date" id="cusF" value="${cusFrom}"><span>إلى</span><input type="date" id="cusT" value="${cusTo}">${cusFrom || cusTo ? `<button class="btn secondary sm" data-cus="clr" data-gh-safe>كل الفترات</button>` : ""}</div>
@@ -3711,6 +3726,11 @@ $("cusView").addEventListener("click", async e => {
   else if (a === "del" && r) cusDelete(r);
   else if (a === "move" && isAdmin) cusMoveOpen();
   else if (a === "link" && isAdmin) cusLink(b.dataset.pid);
+  else if (a === "addp" && isAdmin) cusAddPerson();
+  else if (a === "delp" && isAdmin) cusDelPerson(b.dataset.pid);
+  else if (a === "unhide" && isAdmin) cusHide(b.dataset.pid, false);
+  else if (a === "linkto" && isAdmin) cusLinkDo(b.dataset.pid, b.dataset.v).catch(cusErr);
+  else if (a === "nolink" && isAdmin) setDoc(doc(firestore, CUS_META, "move"), { no: { [b.dataset.pid]: b.dataset.v } }, { merge: true }).catch(cusErr);
   else if (a === "who" && isAdmin) cusWho(b.dataset.n);
 });
 
@@ -3733,7 +3753,7 @@ async function cusViewImg(r) {
    تنزيل العهدة من شخص لشخص يصير من "إرفاق جديد" ---------- */
 const cusOpts = (L, val) => `<option value="">— اختر الشخص —</option>` + L.map(p => `<option value="${escapeHTML(p)}"${p === val ? " selected" : ""}>${peopleMap[p]?.isAdmin ? "🛡️ " : "👤 "}${escapeHTML(pName(p))}</option>`).join("");
 const cusSortP = L => L.sort((a, b) => (b === "admin") - (a === "admin") || pName(a).localeCompare(pName(b), "ar"));
-const cusTargets = () => cusSortP(Object.keys(peopleMap).filter(p => peopleMap[p].active !== false || peopleMap[p].cus));
+const cusTargets = () => cusSortP(Object.keys(peopleMap).filter(p => (peopleMap[p].active !== false || peopleMap[p].cus) && !cusHid(p)));
 function cusForm(r, mode) {
   cusEditId = r ? r.id : null; cusEditMode = mode || ""; cusBlob = null;
   const ed = mode === "edit";
@@ -3818,6 +3838,7 @@ $("cusOk").onclick = () => cusDecide("approved"); $("cusNo").onclick = () => cus
 
 /* نافذة صغيرة لاختيار شخص (ربط الأسماء) */
 function cusChoose(title, L, done) {
+  $("cusMoveTitle").textContent = "🔗 ربط شخص";
   $("cusMoveBody").innerHTML = `<p style="margin:0 0 10px;font-weight:700">${title}</p><div class="ln"><select id="cusChs">${cusOpts(cusSortP(L))}</select></div>`;
   $("cusMoveFoot").innerHTML = `<button class="btn green" id="cusChsOk" style="flex:1">ربط</button>`;
   $("cusMoveModal").classList.add("open");
@@ -3831,17 +3852,62 @@ function cusWho(n) {
     v => setDoc(doc(firestore, CUS_META, "move"), { names: { ["n:" + GKEY(n)]: v } }, { merge: true }));
 }
 function cusLink(pid) {
-  cusChoose(`${escapeHTML(pName(pid))}: كل عهدته ومصاريفه تنتقل لحساب مين؟`, Object.keys(peopleMap).filter(p => peopleMap[p].active !== false), async v => {
-    if (!confirm(`نقل كل حركات ${pName(pid)} إلى حساب ${pName(v)}؟`)) throw new Error("ما تم الربط");
-    const sw = x => x === pid ? v : x, ops = [];
-    cusRecs.filter(r => [r.pid, r.from, r.to].includes(pid)).forEach(r => {
-      const n = { pids: [...new Set((r.pids || []).map(sw))] }; ["pid", "from", "to"].forEach(k => { if (r[k] === pid) n[k] = v; });
-      ops.push(b => b.update(doc(firestore, CUS, r.id), n));
-    });
-    const names = { ["n:" + GKEY(pName(pid))]: v }; Object.keys(cusNames).forEach(k => { if (cusNames[k] === pid) names[k] = v; });
-    ops.push(b => b.set(doc(firestore, CUS_META, "move"), { names }, { merge: true }));
-    await cusCommit(ops); await deleteDoc(doc(firestore, "people", pid)); cusSel = v; cusChanged();
+  cusChoose(`${escapeHTML(pName(pid))}: كل عهدته ومصاريفه تنتقل لحساب مين؟`, Object.keys(peopleMap).filter(p => peopleMap[p].active !== false), v => cusLinkDo(pid, v));
+}
+// نقل كل حركات الشخص (اللي بدون حساب) إلى حسابه
+async function cusLinkDo(pid, v) {
+  if (!confirm(`ربط عهدة ${pName(pid)} بحساب ${pName(v)}${cusPhone(v) ? " (جواله " + cusPhone(v) + ")" : ""}؟\nكل حركاته تنتقل للحساب ويشوفها من جواله.`)) return;
+  if (window.GHGuard && !GHGuard.canWrite()) return;
+  const sw = x => x === pid ? v : x, ops = [], old = pName(pid);
+  cusRecs.filter(r => [r.pid, r.from, r.to].includes(pid)).forEach(r => {
+    const n = { pids: [...new Set((r.pids || []).map(sw))] }; ["pid", "from", "to"].forEach(k => { if (r[k] === pid) n[k] = v; });
+    ops.push(b => b.update(doc(firestore, CUS, r.id), n));
   });
+  // الفواتير اللي اختاروا فيها "عهدة فلان": نفس الشخص برقمه الجديد
+  attachments.filter(i => Object.values(i.cusTo || {}).includes(pid)).forEach(i => {
+    const c = {}; Object.keys(i.cusTo).forEach(k => c[k] = sw(i.cusTo[k])); ops.push(b => b.update(doc(firestore, "invoice_attachments", i.id), { cusTo: c }));
+  });
+  const names = { ["n:" + GKEY(old)]: v }; Object.keys(cusNames).forEach(k => { if (cusNames[k] === pid) names[k] = v; });
+  ops.push(b => b.set(doc(firestore, CUS_META, "move"), { names }, { merge: true }));
+  ops.push(b => b.delete(doc(firestore, "people", pid)));
+  await cusCommit(ops); if (cusSel === pid) cusSel = v; cusChanged();
+  window.GHGuard && GHGuard.toast(`✅ انربطت عهدة ${old} بحسابه`, "ok");
+}
+/* ---------- إضافة وحذف شخص (للمدير) ---------- */
+function cusAddPerson() {
+  $("cusMoveTitle").textContent = "➕ شخص جديد في العهدة";
+  $("cusMoveBody").innerHTML = `<div class="field"><label>اسم الشخص *</label><input id="cusNewName" type="text" autocomplete="off" maxlength="60" placeholder="مثال: مجاهد"></div><p style="margin:0;font-size:13px;color:var(--muted)">ما يحتاج حساب. يطلع اسمه للكل في خانة المشاريع، ولو سوّى حساب بعدين تربطه بعهدته.</p>`;
+  $("cusMoveFoot").innerHTML = `<button class="btn green" id="cusNewOk" style="flex:1">إضافة</button>`;
+  $("cusMoveModal").classList.add("open"); $("cusNewName").focus();
+  const go = async () => {
+    const n = $("cusNewName").value.replace(/\s+/g, " ").trim().replace(/^عهد[ةه]\s+/, ""); if (!n) return alert("اكتب اسم الشخص");
+    const L = Object.keys(peopleMap).filter(p => GKEY(peopleMap[p].name) === GKEY(n) && (peopleMap[p].active !== false || peopleMap[p].cus)), hid = L.find(cusHid);
+    if (hid) { if (confirm(`${pName(hid)} محذوف من العهدة وحركاته محفوظة. ترجّعه؟`)) { await cusHide(hid, false); cusMoveClose(); } return; }
+    if (L.length) return alert(`${pName(L[0])} موجود من قبل${peopleMap[L[0]].cus ? "" : "، وعنده حساب"}. تقدر تنزّل له عهدة على طول.`);
+    if (window.GHGuard && !GHGuard.canWrite()) return;
+    const b = $("cusNewOk"); b.disabled = true;
+    try { await setDoc(doc(firestore, "people", "c_n" + newPid()), { name: n, isAdmin: false, active: false, cus: true, man: true }); cusMoveClose(); window.GHGuard && GHGuard.toast(`✅ انضاف ${n}`, "ok"); }
+    catch (e) { cusErr(e); b.disabled = false; }
+  };
+  $("cusNewOk").onclick = go; $("cusNewName").onkeydown = e => { if (e.key === "Enter") go(); };
+}
+async function cusHide(pid, on) {
+  if (window.GHGuard && !GHGuard.canWrite()) return;
+  try { const h = (cusState.hide || []).filter(p => p !== pid); if (on) h.push(pid); await setDoc(doc(firestore, CUS_META, "state"), { hide: h }, { merge: true }); if (on) { cusSel = ""; window.scrollTo(0, 0); } cusChanged(); }
+  catch (e) { cusErr(e); }
+}
+async function cusDelPerson(pid) {
+  if (!attFresh || !cusFresh) return alert("البيانات لسه تتحمل، انتظر لحظات وجرّب مرة ثانية");
+  const n = pName(pid), rows = cusRows(pid), acc = !peopleMap[pid].cus;
+  const used = rows.length || cusRecs.some(r => (r.pids || []).includes(pid)) || attachments.some(i => cusPidOfInv(i) === pid) || cusUnits(attachments, true).out.some(u => u.pid === pid);
+  if (!used && !acc) {
+    if (!confirm(`حذف ${n} نهائياً؟\nما عليه أي حركة.`)) return;
+    if (window.GHGuard && !GHGuard.canWrite()) return;
+    try { await deleteDoc(doc(firestore, "people", pid)); cusSel = ""; cusChanged(); } catch (e) { cusErr(e); }
+    return;
+  }
+  const b = cusTot(rows).b;
+  if (confirm(`حذف ${n} من العهدة؟\nرصيده: ${money(Math.abs(b))}${b < 0 ? " (له عندنا)" : b > 0 ? " (باقي معه)" : ""}\nيختفي من القوائم وما أحد يقدر ينزّل له عهدة. حركاته تبقى محفوظة وتقدر ترجّعه.${acc ? "\nحسابه وفواتيره ما تتأثر." : ""}`)) await cusHide(pid, true);
 }
 
 /* ---------- العهدة في خانة المشاريع: أسماء الأشخاص تطلع تحت المشاريع باسم "عهدة فلان" ---------- */
@@ -3849,9 +3915,11 @@ const cusProjName = pid => { const k = GKEY(pName(pid)); return Object.values(pr
 const cusPick = { add: {}, edit: {} }; // اسم مشروع العهدة -> الشخص
 function cusPickList(key) {
   const own = key === "edit" && editingId ? cusPidOfInv(attachments.find(a => a.id === editingId) || {}) : myPid(), m = {};
-  cusTargets().forEach(p => { if (p !== own && pName(p)) { const n = cusProjName(p); if (!m[n]) m[n] = p; } });
+  cusTargets().forEach(p => { if (p !== own && pName(p)) { const n = cusProjName(p); if (!m[n] || peopleMap[p]?.cus) m[n] = p; } });
   return m;
 }
+// مشروع "عهدة فلان" ما يطلع للاختيار لو ما له شخص (أو انحذف من العهدة)، عشان ما تنخصم عهدة وما لها مستلم
+const cusShowProj = (key, list, n) => !cusOwner(n) || !!list[n] || pickers[key].has(n) || GKEY(cusOwner(n)) === GKEY(pName(myPid()));
 function cusReqLabel(key) {
   $(key + "ReqLbl").textContent = [...pickers[key]].some(n => cusOwner(n)) ? "مين يعتمد العهدة؟ *" : key === "add" ? "مين طلب منك الفاتورة؟ *" : "مين طلب الفاتورة؟";
 }
@@ -3953,7 +4021,7 @@ const cusMoveClose = () => { $("cusMoveModal").classList.remove("open"); $("cusM
 $("cusMoveClose").onclick = cusMoveClose;
 function cusMoveOpen() {
   if (!attFresh || !cusFresh || !cusMoveLoaded || !Object.keys(employeesData).length) return alert("البيانات لسه تتحمل، انتظر لحظات وجرّب مرة ثانية");
-  MV = {};
+  MV = {}; $("cusMoveTitle").textContent = "🔄 نقل العهد من موقع العهدة";
   $("cusMoveBody").innerHTML = `<p style="margin:0 0 8px">نقرأ العهد والمصاريف من موقع العهدة (قراءة فقط، ما يتغير فيه شي). لو طلب منك الدخول، ادخل بنفس حسابك في موقع العهدة.</p><iframe id="cusFrame" src="ohda-read.html?v=1" title="قراءة موقع العهدة"></iframe>`;
   $("cusMoveFoot").innerHTML = cusState.on ? `<button class="btn red" id="cusUndo">↩️ إلغاء النقل كامل</button>` : "";
   if (cusState.on) $("cusUndo").onclick = cusUndo;
@@ -3969,9 +4037,9 @@ window.addEventListener("message", e => {
 const mvAmt = v => r2(parseFloat(toLatinDigits(String(v == null ? "" : v)).replace(/[,،\s]/g, "").replace("٫", ".")) || 0);
 // الخطوة 1: كل اسم هناك يقابله مين هنا
 function cusMoveNames() {
-  const { D } = MV, gm = D.gm || {}, L = cusSortP(Object.keys(peopleMap).filter(p => !String(p).startsWith("c_")));
+  const { D } = MV, gm = D.gm || {}, L = cusSortP(Object.keys(peopleMap).filter(p => !D.pc.some(q => "c_" + q.id === p)));
   const guess = p => {
-    const s = cusNames["id:" + p.id]; if (s && (s === "admin" || peopleMap[s])) return s.startsWith("c_") ? "new" : s;
+    const s = cusNames["id:" + p.id]; if (s && (s === "admin" || peopleMap[s])) return s === "c_" + p.id ? "new" : s;
     const a = L.filter(q => GKEY(peopleMap[q].name) === GKEY(p.n)); if (a.length) return a.find(q => peopleMap[q].active !== false) || a[0];
     return L.find(q => gm[GKEY(peopleMap[q].name)] === p.id) || "";
   };
@@ -3986,7 +4054,7 @@ function cusMoveNames() {
     cusMoveMatch();
   };
 }
-const mvNm = pid => pid.startsWith("c_") ? (MV.D.pc.find(p => "c_" + p.id === pid)?.n || "") : pName(pid);
+const mvNm = pid => MV.D.pc.find(p => "c_" + p.id === pid)?.n || pName(pid);
 // الخطوة 2: المصاريف اللي فواتيرها موجودة هنا ما تنضاف، والمشكوك فيه يختاره المدير
 function cusMoveMatch() {
   const { D, map } = MV, invs = new Map(attachments.map(i => [i.id, i])), ask = [], gone = [];
@@ -4097,7 +4165,7 @@ async function cusMoveSave() {
     await cusCommit(ops, 300, (a, n) => btn.textContent = `جاري الحفظ ${a} من ${n}`);
     await setDoc(doc(firestore, CUS_META, "move"), { names, dec: decOut, at: Date.now() }, { merge: true });
     cusNames = { ...cusNames, ...names };
-    await setDoc(doc(firestore, CUS_META, "state"), { on: true, at: Date.now() });
+    await setDoc(doc(firestore, CUS_META, "state"), { on: true, at: Date.now() }, { merge: true });
     cusMoveClose(); alert("✅ تم النقل"); cusChanged();
   } catch (e) { console.error(e); alert("ما اكتمل النقل: " + (e.message || e) + "\nأعد النقل مرة ثانية، وما راح يتكرر شي."); btn.disabled = false; $("cusMvB").disabled = false; btn.textContent = "حفظ النقل"; }
 }
@@ -4107,10 +4175,10 @@ async function cusUndo() {
   if (window.GHGuard && !GHGuard.canWrite()) return;
   const b0 = $("cusUndo"); b0.disabled = true;
   try {
-    await setDoc(doc(firestore, CUS_META, "state"), { on: false, at: Date.now() });
+    await setDoc(doc(firestore, CUS_META, "state"), { on: false, at: Date.now() }, { merge: true });
     const ops = []; L.forEach(r => { ops.push(b => b.delete(doc(firestore, CUS, r.id))); if (r.hasImg) ops.push(b => b.delete(doc(firestore, CUS_IMG, r.id))); });
     const inTr = new Set(cusRecs.filter(r => r.kind === "tr").flatMap(r => [r.from, r.to]));
-    Object.keys(peopleMap).filter(p => peopleMap[p].cus && !inTr.has(p)).forEach(p => ops.push(b => b.delete(doc(firestore, "people", p))));
+    Object.keys(peopleMap).filter(p => peopleMap[p].cus && !peopleMap[p].man && !inTr.has(p)).forEach(p => ops.push(b => b.delete(doc(firestore, "people", p))));
     ops.push(b => b.delete(doc(firestore, CUS_META, "move")));
     await cusCommit(ops); cusMoveClose(); alert("تم إلغاء النقل");
   } catch (e) { cusErr(e); b0.disabled = false; }
