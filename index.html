@@ -330,6 +330,9 @@ body.cus-open #invView{display:none}
 .cus-why{font-size:12px;color:#7c4a03;background:#fff8e6;border-radius:8px;padding:6px 8px;text-align:right;line-height:1.8}
 .cus-warn{background:#fff8e6;border:1px solid #f5c26b;color:#7c4a03;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:700;margin-bottom:10px}
 #cusFrame{width:100%;height:300px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.cus-hold{margin-top:8px;font-size:12px;font-weight:700;color:#92400e;background:#fff4d6;border-radius:8px;padding:5px 8px}
+.cus-box summary{cursor:pointer;font-size:14px;color:#7c4a03}.cus-box summary small{display:block;color:var(--muted);font-weight:600}
+.picker-sep{padding:8px 4px 4px;font-size:12px;font-weight:800;color:var(--gold-d)}
 </style>
 <style>#bootLoading{text-align:center;padding:60px 20px;color:var(--muted,#8a7a55);font-size:15px}#bootLoading .sp{width:38px;height:38px;margin:0 auto 14px;border:4px solid #e9dcb8;border-top-color:#b8902a;border-radius:50%;animation:bootSp .8s linear infinite}@keyframes bootSp{to{transform:rotate(360deg)}}</style>
 </head>
@@ -533,18 +536,13 @@ body.cus-open #invView{display:none}
     </div>
 
     <div class="field">
-      <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
+      <label>المشروع / العمارة، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
       <div class="picker" id="addPicker">
         <div class="chips"></div>
-        <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
+        <input class="picker-search" placeholder="🔍 ابحث عن مشروع أو شخص...">
         <div class="picker-list"></div>
       </div>
       <div class="split-box" id="addSplit"></div>
-    </div>
-
-    <div class="field">
-      <label>💼 عهدة لشخص؟ (تنخصم منك وتنضاف له بعد الاعتماد)</label>
-      <select id="addCus" class="req-select"></select>
     </div>
 
     <div class="field">
@@ -617,19 +615,14 @@ body.cus-open #invView{display:none}
       <div class="qr-status" id="editQrStatus" style="display:none"></div>
     </div>
     <div class="field">
-      <label>💼 عهدة لشخص؟ (تنخصم منك وتنضاف له بعد الاعتماد)</label>
-      <select id="editCus" class="req-select"></select>
-    </div>
-
-    <div class="field">
       <label id="editReqLbl">مين طلب الفاتورة؟</label>
       <select id="editReq" class="req-select"></select>
     </div>
     <div class="field">
-      <label>المشروع / العمارة * (يمكن اختيار أكثر من واحد)</label>
+      <label>المشروع / العمارة، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
       <div class="picker" id="editPicker">
         <div class="chips"></div>
-        <input class="picker-search" placeholder="🔍 ابحث عن مشروع...">
+        <input class="picker-search" placeholder="🔍 ابحث عن مشروع أو شخص...">
         <div class="picker-list"></div>
       </div>
       <div class="split-box" id="editSplit"></div>
@@ -1078,6 +1071,7 @@ function listenToPeople() {
     fillReqSelect("att", $("attReq").value);
     if (editingId && $("editModal").classList.contains("open")) fillReqSelect("edit", $("editReq").value);
     if (isAdmin && Object.keys(employeesData).length) syncPeople(true);
+    renderPicker("add"); if (editingId && $("editModal").classList.contains("open")) renderPicker("edit");
     renderTable();
   }, err => { console.error(err); peopleMap = {}; fillReqSelect("att", ""); });
 }
@@ -1936,20 +1930,21 @@ function renderPicker(key) {
   const q = root.querySelector(".picker-search").value.trim().toLowerCase();
   root.querySelector(".chips").innerHTML = [...set].map(n =>
     `<span class="tag">${escapeHTML(n)} <b data-rm="${escapeHTML(n)}">✕</b></span>`).join("");
-  const names = [...new Set([...Object.values(projectsMap), ...set])].filter(Boolean)
-    .sort((x, y) => x.localeCompare(y, "ar"))
+  const names = [...new Set([...Object.values(projectsMap), ...Object.keys(cusPickList(key)), ...set])].filter(Boolean)
+    .sort((x, y) => !!cusOwner(x) - !!cusOwner(y) || x.localeCompare(y, "ar"))
     .filter(n => n.toLowerCase().includes(q));
+  const sepAt = names.findIndex(n => cusOwner(n));
   const list = root.querySelector(".picker-list");
-  if (!Object.keys(projectsMap).length && !set.size) {
+  if (!Object.keys(projectsMap).length && !set.size && !names.length && !q) {
     list.innerHTML = `<div class="empty" style="padding:14px">لا توجد مشاريع، اطلب من المدير إضافتها.</div>`;
   } else if (!names.length) {
     list.innerHTML = `<div class="empty" style="padding:14px">لا توجد نتائج</div>`;
   } else {
-    list.innerHTML = names.map(n =>
-      `<label class="picker-item"><input type="checkbox" data-name="${escapeHTML(n)}" ${set.has(n) ? "checked" : ""}> ${escapeHTML(n)}</label>`).join("");
+    list.innerHTML = names.map((n, i) => (i === sepAt ? `<div class="picker-sep">عهدة لشخص (تنخصم من صاحب الفاتورة وتنضاف له بعد الاعتماد)</div>` : "") +
+      `<label class="picker-item"><input type="checkbox" data-name="${escapeHTML(n)}" ${set.has(n) ? "checked" : ""}> ${cusOwner(n) ? "💼 " : ""}${escapeHTML(n)}</label>`).join("");
   }
   renderSplit(key);
-  cusFillPick(key);
+  cusReqLabel(key);
 }
 
 // حساب التقسيم: المبالغ المعدّلة يدوياً تبقى، والباقي يوزع بالتساوي على غير المعدّلة
@@ -2009,6 +2004,7 @@ $("editAmount").addEventListener("input", () => { splitMan.edit = {}; renderSpli
     const cb = e.target.closest("input[data-name]");
     if (!cb) return;
     cb.checked ? pickers[key].add(cb.dataset.name) : pickers[key].delete(cb.dataset.name);
+    cusPicked(key, cb.dataset.name, cb.checked);
     renderPicker(key);
   });
   root.addEventListener("click", e => {
@@ -3522,13 +3518,9 @@ function cusShareTo(i, name) {
   const p = i.cusTo && i.cusTo[name];
   return { n, pid: p && (p === "admin" || peopleMap[p]) ? p : pidByName(n) };
 }
-// اللي ينخصم من صاحب الفاتورة: كل المبلغ بأي حالة، إلا العهدة المرفوضة ترجع له لأنها ما وصلت لأحد
-function cusOut(i) {
-  let c = cents(i.amount);
-  if (i.status === "rejected") shares(i).forEach(s => { const t = cusShareTo(i, s.name); if (t && t.pid !== cusPidOfInv(i)) c -= cents(s.amount); });
-  return c / 100;
-}
+// الفاتورة ما تنحسب إلا بعد الاعتماد (القديمة اللي بدون حالة محسوبة)
 const cusLanded = i => !i.status || i.status === "approved";
+const cusOut = i => cusLanded(i) ? Number(i.amount) || 0 : 0;
 const cusWaitingMe = r => r.kind === "tr" && r.status === "pending" && !!myPid() && r.apv === myPid();
 
 function cusStop() { cusUnsubs.forEach(u => u()); cusUnsubs = []; cusRecs = []; cusOk = false; cusFresh = false; cusState = {}; cusMoveLoaded = false; cusPaint(); }
@@ -3601,7 +3593,7 @@ async function cusApproveInv(it, status, upd) {
 /* ---------- حساب الأشخاص ---------- */
 function cusRows(pid) {
   const rows = [];
-  attachments.forEach(i => { if ((isAdmin || isMine(i)) && cusPidOfInv(i) === pid) rows.push({ side: "out", d: i.date || "", m: cusOut(i),
+  attachments.forEach(i => { if ((isAdmin || isMine(i)) && cusLanded(i) && cusPidOfInv(i) === pid) rows.push({ side: "out", d: i.date || "", m: cusOut(i),
     ttl: itemTargets(i).join(" + ") || "فاتورة", t: i.note || "", inv: i, at: i.createdAt || 0 }); });
   cusRecs.forEach(r => {
     if (r.kind === "in" && r.pid === pid) rows.push({ side: "in", d: r.d || "", m: r.m, ttl: "استلام عهدة", t: r.t || "", rec: r, at: r.createdAt || 0 });
@@ -3613,6 +3605,10 @@ function cusRows(pid) {
   });
   return rows.sort((a, b) => a.d.localeCompare(b.d) || a.at - b.at);
 }
+// فواتير الشخص اللي ما انحسبت: بانتظار الاعتماد أو مرفوضة
+const cusHeld = (pid, st) => attachments.filter(i => i.status === st && (isAdmin || isMine(i)) && cusPidOfInv(i) === pid)
+  .map(i => ({ side: "out", d: i.date || "", m: Number(i.amount) || 0, ttl: itemTargets(i).join(" + ") || "فاتورة", t: i.note || "", inv: i, at: i.createdAt || 0 }))
+  .sort((a, b) => b.d.localeCompare(a.d) || b.at - a.at);
 const cusSum = (rows, side) => rows.reduce((s, r) => s + (r.side === side ? cents(r.m) : 0), 0) / 100;
 const cusTot = rows => { const i = cusSum(rows, "in"), o = cusSum(rows, "out"); return { i, o, b: r2(i - o) }; };
 function cusPeople() {
@@ -3675,21 +3671,23 @@ function cusRender() {
   }
   if (wait.length) h += `<div class="cus-box"><h3>⏳ عهد ما انعتمدت (ما تنحسب في الرصيد)</h3>${wait.map(cusTrCard).join("")}</div>`;
   if (!one) {
-    const L = cusPeople().map(p => ({ p, n: pName(p), t: cusTot(cusRows(p)) })).sort((a, b) => a.n.localeCompare(b.n, "ar"));
+    const L = cusPeople().map(p => ({ p, n: pName(p), t: cusTot(cusRows(p)), w: cusHeld(p, "pending") })).sort((a, b) => a.n.localeCompare(b.n, "ar"));
     const T = L.reduce((s, x) => ({ i: s.i + cents(x.t.i), o: s.o + cents(x.t.o) }), { i: 0, o: 0 });
     h += `<div class="cus-box"><h3>الإجمالي</h3>${cusEq({ i: T.i / 100, o: T.o / 100, b: (T.i - T.o) / 100 }).replace("الباقي معه", "الباقي معهم").replace("له عندنا", "لهم عندنا")}</div>`;
-    h += L.length ? `<div class="cus-grid">${L.map(x => `<div class="cus-p" data-cus="open" data-pid="${escapeHTML(x.p)}"><div class="nm"><b>👤 ${escapeHTML(x.n)}</b><button class="cus-ic" data-cus="pdf" data-pid="${escapeHTML(x.p)}" aria-label="PDF ${escapeHTML(x.n)}">📄 PDF</button></div>${cusEq(x.t)}</div>`).join("")}</div>` : `<div class="empty">ما فيه أشخاص بعد</div>`;
+    h += L.length ? `<div class="cus-grid">${L.map(x => `<div class="cus-p" data-cus="open" data-pid="${escapeHTML(x.p)}"><div class="nm"><b>👤 ${escapeHTML(x.n)}</b><button class="cus-ic" data-cus="pdf" data-pid="${escapeHTML(x.p)}" aria-label="PDF ${escapeHTML(x.n)}">📄 PDF</button></div>${cusEq(x.t)}${x.w.length ? `<div class="cus-hold">⏳ بانتظار الاعتماد (ما انحسبت): ${x.w.length} — ${money(cusSum(x.w, "out"))}</div>` : ""}</div>`).join("")}</div>` : `<div class="empty">ما فيه أشخاص بعد</div>`;
   } else {
     const all = cusRows(pid), per = all.filter(x => cusInPer(x, cusFrom, cusTo)), t = cusTot(all);
     const list = per.filter(x => cusTab === "all" || x.side === cusTab).reverse();
     h += `<div class="cus-box"><h3>الرصيد</h3>${cusEq(t, !isAdmin)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-cus="pdf" data-pid="${escapeHTML(pid)}">📄 PDF العهدة مع الصور</button>
       ${isAdmin && peopleMap[pid]?.cus ? `<button class="btn secondary sm" data-cus="link" data-pid="${escapeHTML(pid)}">🔗 ربط بحساب موظف</button>` : ""}</div></div>
+      ${[["pending", "⏳ فواتير بانتظار الاعتماد", "تنحسب مصروف بعد الاعتماد"], ["rejected", "❌ فواتير مرفوضة", "ما تنحسب مصروف"]].map(([k, l, n]) => { const H = cusHeld(pid, k); return H.length ? `<details class="cus-box"><summary><b>${l}: ${H.length} — ${money(cusSum(H, "out"))}</b><small>${n}</small></summary>${H.map(cusRowHTML).join("")}</details>` : ""; }).join("")}
       <div class="cus-box"><div class="cus-tabs">${[["all", "الكل"], ["in", "العهدة"], ["out", "المصاريف"]].map(([k, l]) => `<button class="${cusTab === k ? "on" : ""}" data-cus="tab" data-k="${k}">${l}</button>`).join("")}</div>
       <div class="cus-per"><span>من</span><input type="date" id="cusF" value="${cusFrom}"><span>إلى</span><input type="date" id="cusT" value="${cusTo}">${cusFrom || cusTo ? `<button class="btn secondary sm" data-cus="clr" data-gh-safe>كل الفترات</button>` : ""}</div>
       <div style="margin:10px 0 0;font-size:13px;color:var(--muted);font-weight:700">${list.length} حركة${cusTab !== "all" || cusFrom || cusTo ? " · المجموع " + money(cusTab === "all" ? cusTot(list).b : cusSum(list, cusTab)) : ""}</div>
       ${list.length ? list.map(cusRowHTML).join("") : `<div class="empty">ما فيه حركات</div>`}</div>`;
   }
-  v.innerHTML = h;
+  const op = v.dataset.pid === pid ? [...v.querySelectorAll("details")].map(d => d.open) : []; v.dataset.pid = pid;
+  v.innerHTML = h; v.querySelectorAll("details").forEach((d, i) => { if (op[i]) d.open = true; });
 }
 $("cusView").addEventListener("change", e => {
   if (e.target.id === "cusF") cusFrom = e.target.value; else if (e.target.id === "cusT") cusTo = e.target.value; else return;
@@ -3702,7 +3700,7 @@ $("cusView").addEventListener("click", async e => {
   else if (a === "open") { cusSel = b.dataset.pid; cusTab = "all"; cusFrom = cusTo = ""; cusRender(); window.scrollTo(0, 0); }
   else if (a === "tab") { cusTab = b.dataset.k; cusRender(); }
   else if (a === "clr") { cusFrom = cusTo = ""; cusRender(); }
-  else if (a === "give") { $("openAddModalBtn").click(); $("addCus").focus(); }
+  else if (a === "give") { $("openAddModalBtn").click(); const q = $("addPicker").querySelector(".picker-search"); q.value = "عهدة"; renderPicker("add"); }
   else if (a === "new" && isAdmin) { cusForm(); if (cusSel) $("cusTo").value = cusSel; }
   else if (a === "pdf") cusPdfOpen(b.dataset.pid);
   else if (a === "inv") viewInvoiceImage(id);
@@ -3846,21 +3844,23 @@ function cusLink(pid) {
   });
 }
 
-/* ---------- العهدة في نافذة "إرفاق جديد" والتعديل: اختيار اسم الشخص يضيف مشروع "عهدة فلان" ---------- */
+/* ---------- العهدة في خانة المشاريع: أسماء الأشخاص تطلع تحت المشاريع باسم "عهدة فلان" ---------- */
 const cusProjName = pid => { const k = GKEY(pName(pid)); return Object.values(projectsMap).find(n => cusOwner(n) && GKEY(cusOwner(n)) === k) || "عهدة " + pName(pid); };
 const cusPick = { add: {}, edit: {} }; // اسم مشروع العهدة -> الشخص
-function cusFillPick(key) {
-  const sel = $(key + "Cus"), own = key === "edit" && editingId ? cusPidOfInv(attachments.find(a => a.id === editingId) || {}) : myPid(), set = pickers[key];
-  const L = cusTargets().filter(p => p !== own), cur = [...set].find(n => cusOwner(n));
-  const val = cur ? (cusPick[key][cur] || L.find(p => cusProjName(p) === cur) || "") : "";
-  sel.innerHTML = `<option value="">— لا، فاتورة عادية —</option>` + L.map(p => `<option value="${escapeHTML(p)}"${p === val ? " selected" : ""}>👤 ${escapeHTML(pName(p))}</option>`).join("");
-  $(key + "ReqLbl").textContent = cur ? "مين يعتمد العهدة؟ *" : key === "add" ? "مين طلب منك الفاتورة؟ *" : "مين طلب الفاتورة؟";
+function cusPickList(key) {
+  const own = key === "edit" && editingId ? cusPidOfInv(attachments.find(a => a.id === editingId) || {}) : myPid(), m = {};
+  cusTargets().forEach(p => { if (p !== own && pName(p)) { const n = cusProjName(p); if (!m[n]) m[n] = p; } });
+  return m;
 }
-["add", "edit"].forEach(key => $(key + "Cus").onchange = function () {
-  const set = pickers[key]; [...set].filter(n => cusOwner(n)).forEach(n => set.delete(n)); cusPick[key] = {};
-  if (this.value) { const n = cusProjName(this.value); set.add(n); cusPick[key][n] = this.value; if (set.size === 1 && !vatSel(key === "add" ? "att" : "edit")) setVatRadios(key === "add" ? "att" : "edit", "no"); }
-  renderPicker(key);
-});
+function cusReqLabel(key) {
+  $(key + "ReqLbl").textContent = [...pickers[key]].some(n => cusOwner(n)) ? "مين يعتمد العهدة؟ *" : key === "add" ? "مين طلب منك الفاتورة؟ *" : "مين طلب الفاتورة؟";
+}
+function cusPicked(key, name, on) {
+  if (!on) { delete cusPick[key][name]; return; }
+  const p = cusPickList(key)[name]; if (!p || !cusOwner(name)) return;
+  cusPick[key][name] = p;
+  const k = key === "add" ? "att" : "edit"; if (pickers[key].size === 1 && !vatSel(k)) setVatRadios(k, "no"); // العهدة ما عليها ضريبة
+}
 // ينحفظ مع الفاتورة رقم الشخص الثابت، عشان ما تتأثر لو تغيّر اسمه
 function cusToOf(key, targets) { const o = {}; targets.forEach(n => { if (cusOwner(n) && cusPick[key][n]) o[n] = cusPick[key][n]; }); return o; }
 
@@ -3890,12 +3890,14 @@ function cusStatement(pid, f, t, W, H) {
   const bw = (W - 100 - 16 * (boxes.length - 1)) / boxes.length;
   boxes.forEach(([l, v, col], i) => { const bx = W - 50 - bw - i * (bw + 16); x.fillStyle = "#fbf5e6"; x.fillRect(bx, y, bw, 96); x.textAlign = "center"; x.fillStyle = "#8a7a58"; x.font = "bold 23px Tahoma, Arial, sans-serif"; x.fillText(l, bx + bw / 2, y + 36);
     x.fillStyle = col; x.font = "bold 30px Tahoma, Arial, sans-serif"; x.fillText(n2(v), bx + bw / 2, y + 76); });
-  y += 120; head();
+  y += 120;
+  const hw = cusHeld(pid, "pending").filter(r => cusInPer(r, f, t));
+  if (hw.length) { x.textAlign = "right"; x.fillStyle = "#92400e"; x.font = "bold 22px Tahoma, Arial, sans-serif"; x.fillText(`فواتير بانتظار الاعتماد وما انحسبت في الكشف: ${hw.length}، بمجموع ${n2(cusSum(hw, "out"))}`, W - 50, y + 10); y += 34; }
+  head();
   let run = op; const rows = [...(f ? [{ open: 1 }] : []), ...per];
   rows.forEach((r, i) => {
     x.font = "22px Tahoma, Arial, sans-serif";
-    const st = r.inv && r.inv.status && r.inv.status !== "approved" ? ` (${statusTxt(r.inv).slice(2)})` : "";
-    let L = wrapLines(x, r.open ? "الرصيد قبل الفترة" : r.ttl + st + (r.t ? " — " + r.t : ""), X[1] - X[2] - 24);
+    let L = wrapLines(x, r.open ? "الرصيد قبل الفترة" : r.ttl + (r.t ? " — " + r.t : ""), X[1] - X[2] - 24);
     if (L.length > 4) { L = L.slice(0, 4); L[3] += "…"; }
     const h = Math.max(46, L.length * 30 + 16);
     if (y + h > H - 80) { page(); head(); x.font = "22px Tahoma, Arial, sans-serif"; }
@@ -4057,7 +4059,7 @@ function cusMoveReview() {
   attachments.forEach(i => {
     const p = MV.invPid.get(i.id), c = MV.out.get(i.id), L = linkX[i.id]; B(after, p).o += c;
     if (!L) return W(p, "o", "فواتير في غسان 1 ما كانت في العهدة", c);
-    const d = { [p]: c }; L.forEach(x => { const q = map[x.p]; if (q) d[q] = (d[q] || 0) - cents(mvAmt(x.m)); }); Object.entries(d).forEach(([q, v]) => W(q, "o", c < cents(i.amount) ? "عهدة مرفوضة رجعت لصاحبها" : "فواتير مبلغها أو صاحبها مختلف (اعتمدنا غسان 1)", v));
+    const d = { [p]: c }; L.forEach(x => { const q = map[x.p]; if (q) d[q] = (d[q] || 0) - cents(mvAmt(x.m)); }); Object.entries(d).forEach(([q, v]) => W(q, "o", c < cents(i.amount) ? "فواتير ما انعتمدت أو مرفوضة (ما تنحسب)" : "فواتير مبلغها أو صاحبها مختلف (اعتمدنا غسان 1)", v));
   });
   const byInv = {}; MV.units.forEach(u => (byInv[u.inv] = byInv[u.inv] || []).push(u));
   new Set([...Object.keys(byInv), ...Object.keys(linkC)]).forEach(id => {
