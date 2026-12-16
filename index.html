@@ -1354,9 +1354,9 @@ function applyRole(admin, code) {
   }
   $("statusFilter").value = filterStatus;
   updateBadge();
-  // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين — الباقي للجميع (الموظف على فواتيره فقط)
-  ["empManageBtn", "projManageBtn", "empFilter", "invNoBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
-  ["tilesBox", "exportBtn", "vatExportBtn", "pdfBtn", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
+  // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين وكل أزرار التحميل — الباقي للجميع (الموظف على فواتيره فقط)
+  ["empManageBtn", "projManageBtn", "empFilter", "invNoBtn", "exportBtn", "vatExportBtn", "pdfBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
+  ["tilesBox", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
   filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) { listenToEmployees(); listenToPushSubs(); }
@@ -2208,7 +2208,7 @@ function renderTable() {
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
           ${canDecide ? `<button class="btn green sm" data-act="decide" data-id="${escapeHTML(item.id)}">📝 اعتماد / رفض</button>` : ""}
           ${canResend ? `<button class="btn blue sm" data-act="resend" data-id="${escapeHTML(item.id)}">✏️ تعديل وإعادة إرسال</button>` : ""}
-          ${hasImage(item) ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
+          ${isAdmin && hasImage(item) ? `<button class="btn blue sm" data-act="pdf" data-id="${escapeHTML(item.id)}">تحميل الفاتورة</button>` : ""}
           ${isAdmin ? `<button class="btn secondary sm" data-act="edit" data-id="${escapeHTML(item.id)}">تعديل</button>` : ""}
           ${isAdmin ? `<button class="btn red sm" data-act="del" data-id="${escapeHTML(item.id)}">حذف</button>` : ""}
         </div>
@@ -3627,7 +3627,7 @@ function cusRender() {
   const wait = cusRecs.filter(r => r.kind === "tr" && r.status !== "approved" && (one && isAdmin ? [r.from, r.to].includes(pid) : true))
     .sort((a, b) => cusWaitingMe(b) - cusWaitingMe(a) || b.createdAt - a.createdAt);
   let h = `<div class="cus-head"><button class="btn secondary sm" data-cus="back" data-gh-safe>→ رجوع</button><h2>💼 ${one ? (isAdmin ? escapeHTML(pName(pid)) : "عهدتي") : "العهدة"}</h2>
-    <button class="btn green sm" data-cus="give">➕ تنزيل عهدة</button>${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="addp">➕ شخص جديد</button><button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
+    ${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="addp">➕ شخص جديد</button><button class="btn secondary sm" data-cus="move">🔄 نقل من موقع العهدة</button>` : ""}</div>`;
   if (isAdmin && !one && !cusState.on) h += `<div class="cus-warn">العهد لسه ما انتقلت من موقع العهدة، فالأرصدة هنا مو كاملة والموظفون ما يشوفون هذي الصفحة. اضغط "🔄 نقل من موقع العهدة".</div>`;
   if (isAdmin && !one) cusLinkable().forEach(([p, v]) => { h += `<div class="cus-warn">🔗 <b>${escapeHTML(pName(p))}</b> سوّى حساب${cusPhone(v) ? ` (جواله ${escapeHTML(cusPhone(v))})` : ""}، تربطه بعهدته؟<div style="display:flex;gap:6px;margin-top:8px"><button class="btn green sm" data-cus="linkto" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">🔗 ربط</button><button class="btn secondary sm" data-cus="nolink" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">مو هو</button></div></div>`; });
   if (isAdmin && !one && cusState.on) {
@@ -3644,7 +3644,7 @@ function cusRender() {
   } else {
     const all = cusRows(pid), per = all.filter(x => cusInPer(x, cusFrom, cusTo)), t = cusTot(all);
     const list = per.filter(x => cusTab === "all" || x.side === cusTab).reverse();
-    h += `<div class="cus-box"><h3>الرصيد</h3>${cusEq(t, !isAdmin)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-cus="pdf" data-pid="${escapeHTML(pid)}">📄 PDF العهدة مع الصور</button>
+    h += `<div class="cus-box"><h3>الرصيد</h3>${cusEq(t, !isAdmin)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${isAdmin ? `<button class="btn sm" data-cus="pdf" data-pid="${escapeHTML(pid)}">📄 PDF العهدة مع الصور</button>` : ""}
       ${isAdmin && peopleMap[pid]?.cus ? `<button class="btn secondary sm" data-cus="link" data-pid="${escapeHTML(pid)}">🔗 ربط بحساب موظف</button>` : ""}
       ${isAdmin && pid !== "admin" && peopleMap[pid] ? (cusHid(pid) ? `<button class="btn blue sm" data-cus="unhide" data-pid="${escapeHTML(pid)}">↩️ إرجاع للعهدة</button>` : `<button class="btn red sm" data-cus="delp" data-pid="${escapeHTML(pid)}">🗑️ حذف الشخص</button>`) : ""}</div></div>
       ${[["pending", "⏳ فواتير بانتظار الاعتماد", "تنحسب مصروف بعد الاعتماد"], ["rejected", "❌ فواتير مرفوضة", "ما تنحسب مصروف"]].map(([k, l, n]) => { const H = cusHeld(pid, k); return H.length ? `<details class="cus-box"><summary><b>${l}: ${H.length} — ${money(cusSum(H, "out"))}</b><small>${n}</small></summary>${H.map(cusRowHTML).join("")}</details>` : ""; }).join("")}
@@ -3667,9 +3667,8 @@ $("cusView").addEventListener("click", async e => {
   else if (a === "open") { cusSel = b.dataset.pid; cusTab = "all"; cusFrom = cusTo = ""; cusRender(); window.scrollTo(0, 0); }
   else if (a === "tab") { cusTab = b.dataset.k; cusRender(); }
   else if (a === "clr") { cusFrom = cusTo = ""; cusRender(); }
-  else if (a === "give") { $("openAddModalBtn").click(); const q = $("addPicker").querySelector(".picker-search"); q.value = "عهدة"; renderPicker("add"); }
   else if (a === "new" && isAdmin) { cusForm(); if (cusSel) $("cusTo").value = cusSel; }
-  else if (a === "pdf") cusPdfOpen(b.dataset.pid);
+  else if (a === "pdf" && isAdmin) cusPdfOpen(b.dataset.pid);
   else if (a === "inv") viewInvoiceImage(id);
   else if (a === "img" && r) cusViewImg(r);
   else if (a === "decide" && r) cusDecideOpen(r);
