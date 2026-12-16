@@ -30,7 +30,7 @@ try {
   const ref = db.collection("backups").doc("day_" + day.slice(8));
   if ((await ref.get()).get("day") !== day) {
     const rows = [], counts = {};
-    for (const c of ["invoice_attachments", "employees", "people", "projects"]) {
+    for (const c of ["invoice_attachments", "employees", "people", "projects", "custody", "custody_meta"]) {
       const q = await db.collection(c).get();
       counts[c] = q.size;
       q.forEach(d => { const { thumb, imageUrl, ...x } = d.data(); rows.push(JSON.stringify([c, d.id, x])); });
@@ -68,6 +68,12 @@ const perPid = {};
 pending.forEach(d => { const p = d.get("reqPid"); if (p) perPid[p] = (perPid[p] || 0) + 1; });
 console.log("فواتير بانتظار الاعتماد:", pending.size, "— أشخاص:", Object.keys(perPid).length);
 
+// العهد بانتظار الاعتماد
+const cusPending = await db.collection("custody").where("status", "==", "pending").get();
+const cusPid = {};
+cusPending.forEach(d => { const p = d.get("apv"); if (p) cusPid[p] = (cusPid[p] || 0) + 1; });
+console.log("عهد بانتظار الاعتماد:", cusPending.size);
+
 const subs = await db.collection("push_subs").get();
 // السجل عام، فنكتب أعداد فقط بدون أسماء
 const subPids = new Set(subs.docs.map(d => d.get("pid")).filter(Boolean));
@@ -98,6 +104,8 @@ async function push(s, msg, opts) {
 for (const s of subs.docs) {
   const n = perPid[s.get("pid")] || 0;
   if (n) await push(s, { title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending", f: "mine" }, { TTL: 1800, topic: "pending" });
+  const c = cusPid[s.get("pid")] || 0;
+  if (c) await push(s, { title: "💼 عهدة بانتظار اعتمادك", body: (c === 1 ? "عندك عهدة وحدة تحتاج اعتمادك" : `عندك ${c} عهد تحتاج اعتمادك`) + "، اضغط للمراجعة", tag: "custody", f: "cus" }, { TTL: 1800, topic: "custody" });
 }
 
 // المرفوضة: إشعار مرة وحدة لكل رفض. done = الفواتير اللي خلصنا منها (رقم الفاتورة ← وقت الرفض)

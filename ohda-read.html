@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>قراءة موقع العهدة</title>
+<style>
+body{margin:0;padding:14px;font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:#fff;color:#3a2e17;font-size:15px}
+input,button{display:block;width:100%;box-sizing:border-box;padding:11px;margin:8px 0;border:1px solid #e5d6ac;border-radius:10px;font:inherit}
+button{background:#b8892b;color:#fff;font-weight:700;border:0;cursor:pointer}
+#er{color:#b42318;font-weight:700}
+</style>
+</head>
+<body>
+<div id="ms">… جاري القراءة من موقع العهدة</div>
+<form id="fm" hidden>
+  <div>ادخل بحسابك في موقع العهدة:</div>
+  <input id="em" type="email" autocomplete="username" placeholder="الإيميل" required>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="كلمة المرور" required>
+  <button id="bt">دخول</button>
+  <div id="er"></div>
+</form>
+<script type="module">
+// قراءة فقط: يجيب بيانات العهدة والتواقيع ويعطيها لصفحة غسان 1 (نفس الموقع فقط)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, collection, getDocFromServer, getDocsFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp({ apiKey: "AIzaSyAOOsbulmp4Y-EXLgw1b2yM7IlhhSZ_INs", authDomain: "ohda-d6784.firebaseapp.com", projectId: "ohda-d6784", storageBucket: "ohda-d6784.firebasestorage.app", messagingSenderId: "172235277025", appId: "1:172235277025:web:96790335216c8c9a3bada0" });
+const auth = getAuth(app), db = getFirestore(app), $ = id => document.getElementById(id);
+let sent = false, busy = false;
+const form = m => { $("ms").hidden = true; $("fm").hidden = false; $("er").textContent = m || ""; $("bt").disabled = false; };
+async function read() {
+  if (sent || busy) return; busy = true;
+  $("fm").hidden = true; $("ms").hidden = false; $("ms").textContent = "… جاري القراءة من موقع العهدة";
+  try {
+    const q = await getDocsFromServer(collection(db, "sign"));   // المدير فقط يقدر يقرأها
+    const s = await getDocFromServer(doc(db, "data", "live"));
+    if (!s.exists()) throw new Error("ما فيه بيانات");
+    const sign = {}; q.forEach(d => { const x = d.data(); sign[d.id] = { st: x.st || "", img: x.img || "", at: x.at && x.at.toMillis ? x.at.toMillis() : 0 }; });
+    sent = true; $("ms").textContent = "✓ تمت القراءة";
+    parent.postMessage({ k: "ohda", json: s.data().json, sign }, location.origin);
+  } catch (e) { form(e.code === "permission-denied" ? "هذا الحساب ما عنده صلاحية المدير في موقع العهدة" : "تعذرت القراءة: " + (e.code || e.message)); }
+  finally { busy = false; }
+}
+if (parent === window) $("ms").textContent = "هذي الصفحة تنفتح من داخل غسان 1";
+else onAuthStateChanged(auth, u => { if (u) read(); else form(); });
+$("fm").onsubmit = async e => {
+  e.preventDefault(); $("bt").disabled = true; $("er").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value); $("pw").value = ""; read(); }
+  catch (er) { form(/invalid|wrong|not-found/.test(er.code || "") ? "الإيميل أو كلمة المرور غير صحيحة" : "تعذر الدخول: " + (er.code || er.message)); }
+};
+</script>
+</body>
+</html>
