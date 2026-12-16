@@ -333,6 +333,11 @@ body.cus-open #invView{display:none}
 .cus-hold{margin-top:8px;font-size:12px;font-weight:700;color:#92400e;background:#fff4d6;border-radius:8px;padding:5px 8px}
 .cus-box summary{cursor:pointer;font-size:14px;color:#7c4a03}.cus-box summary small{display:block;color:var(--muted);font-weight:600}
 .picker-sep{padding:8px 4px 4px;font-size:12px;font-weight:800;color:var(--gold-d)}
+#rejBar{display:none;width:100%;margin:0 0 12px;padding:14px;border:0;border-radius:14px;background:#c81e1e;color:#fff;font-family:inherit;font-size:17px;font-weight:800;line-height:1.6;text-align:center;cursor:pointer;box-shadow:0 4px 14px rgba(200,30,30,.35)}
+#rejBar small{display:block;font-size:13px;font-weight:600;opacity:.95}
+tr.inv.rej,tr.inv.rej:hover{background:#fff1f1}
+tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
+@media(max-width:640px){tr.inv.rej{border:2px solid #c81e1e;border-right-width:6px}tr.inv.rej td:first-child{box-shadow:none}}
 </style>
 <style>#bootLoading{text-align:center;padding:60px 20px;color:var(--muted,#8a7a55);font-size:15px}#bootLoading .sp{width:38px;height:38px;margin:0 auto 14px;border:4px solid #e9dcb8;border-top-color:#b8902a;border-radius:50%;animation:bootSp .8s linear infinite}@keyframes bootSp{to{transform:rotate(360deg)}}</style>
 </head>
@@ -421,6 +426,7 @@ body.cus-open #invView{display:none}
 
 <div id="app" style="display:none">
 <div class="wrap">
+  <button type="button" id="rejBar" data-gh-safe></button>
   <div class="top">
     <div class="top-right">
       <span class="role-badge" id="roleBadge"></span>
@@ -475,6 +481,7 @@ body.cus-open #invView{display:none}
         <option value="pending">⏳ بانتظار الاعتماد</option>
         <option value="approved">✅ معتمدة</option>
         <option value="rejected">❌ مرفوضة</option>
+        <option value="myrej">❌ فواتيري المرفوضة</option>
       </select>
       <select id="dateBasis" class="select-input">
         <option value="added">⏱️ تاريخ الإضافة</option>
@@ -1671,12 +1678,34 @@ $("pendingBar").onclick = () => {
   $("statusFilter").value = filterStatus;
   renderTable();
 };
+/* الشريط الأحمر أول الصفحة: لصاحب الفواتير المرفوضة لين يعدلها كلها */
+const isMyRej = i => i.status === "rejected" && isMine(i);
+function renderRejBar() {
+  const n = attachments.filter(isMyRej).length, bar = $("rejBar");
+  if (!n && filterStatus === "myrej") { filterStatus = "all"; $("statusFilter").value = "all"; }
+  bar.style.display = n ? "block" : "none";
+  const t = n === 1 ? "فاتورة مرفوضة" : n === 2 ? "فاتورتين مرفوضتين" : n <= 10 ? `${n} فواتير مرفوضة` : `${n} فاتورة مرفوضة`;
+  bar.innerHTML = `❌ يوجد لديك ${t}، أرجو تعديلها<small>${filterStatus === "myrej" ? "اضغط لعرض كل الفواتير" : "اضغط هنا لعرضها وتعديلها"}</small>`;
+}
+$("rejBar").onclick = () => {
+  const on = filterStatus !== "myrej" || document.body.classList.contains("cus-open");
+  document.body.classList.remove("cus-open");
+  if (on) { // نشيل باقي الفلاتر عشان تطلع كلها
+    filterEmp = new Set(); filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all"; $("searchInput").value = "";
+    filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
+    filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
+  }
+  filterStatus = on ? "myrej" : "all"; $("statusFilter").value = filterStatus;
+  updateFilters(); updateAddedFilter(); renderTable();
+  if (on) $("attachmentsBody").scrollIntoView({ behavior: "smooth", block: "start" });
+};
 function filterByStatus(list) {
   if (filterStatus === "all") return list;
   if (filterStatus === "mine") return list.filter(waitingForMe);
+  if (filterStatus === "myrej") return list.filter(isMyRej);
   return list.filter(i => i.status === filterStatus);
 }
-const statusLabel = () => filterStatus === "mine" ? "بانتظار اعتمادي" : STATUS_TXT[filterStatus] ? STATUS_TXT[filterStatus].slice(2) : "";
+const statusLabel = () => filterStatus === "mine" ? "بانتظار اعتمادي" : filterStatus === "myrej" ? "فواتيري المرفوضة" : STATUS_TXT[filterStatus] ? STATUS_TXT[filterStatus].slice(2) : "";
 function renderPendingBar() {
   const n = attachments.filter(waitingForMe).length;
   const bar = $("pendingBar");
@@ -2122,6 +2151,7 @@ function upTime(ms) {
   } catch (e) { return ""; }
 }
 function renderTable() {
+  renderRejBar();
   renderPendingBar();
   cusChanged();
   const filtered = getFiltered();
@@ -2165,7 +2195,7 @@ function renderTable() {
     const canDecide = waitingForMe(item);
     const canResend = item.status === "rejected" && isMine(item);
     return `
-    <tr class="inv">
+    <tr class="inv${item.status === "rejected" ? " rej" : ""}">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
       <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
       <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
