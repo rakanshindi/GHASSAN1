@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>شركة غسان القابضة - أرشيف الفواتير</title>
 <script src="/rawabit/guard.js"></script>
 <link rel="manifest" href="/rawabit/manifest.webmanifest">
@@ -170,8 +170,8 @@ input[type=date]{min-width:0;width:100%}
 
 @media(max-width:640px){
   html{-webkit-text-size-adjust:100%}
-  body{overflow-x:hidden}
-  input,select,textarea{font-size:16px !important}
+  html{overflow-x:hidden}
+  input,select,textarea{font-size:calc(16px / var(--zf,1)) !important}
   button,.btn{min-height:44px}
   .btn.sm{min-height:38px;padding:8px 12px}
 
@@ -220,17 +220,11 @@ input[type=date]{min-width:0;width:100%}
   tr.inv .thumb{width:56px;height:56px}
   .amount-cell{font-size:16px}
 
-  .modal-backdrop{padding:0;align-items:flex-end}
-  .modal{max-width:none;width:100%;max-height:100vh;max-height:100dvh;border-radius:18px 18px 0 0;padding:14px 14px 0}
-  #addModal .modal,#editModal .modal,#empEditModal .modal{height:100vh;height:100dvh;border-radius:0}
-  .modal-header{margin-bottom:10px;padding-bottom:8px}
   .modal-header h2{font-size:16px}
   .field{margin-bottom:10px}
   .field label{font-size:12px;margin-bottom:4px}
   .field input{height:42px}
   .field textarea{padding:8px 10px}
-  .modal-footer{position:sticky;bottom:0;margin:10px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fffdf7;border-top:1px solid var(--line);z-index:5}
-  .modal-footer .btn{min-height:48px}
 
   .photo-actions{gap:8px}
   .photo-actions .btn{flex-direction:row;padding:10px 6px;font-size:13px;min-height:46px}
@@ -255,7 +249,7 @@ input[type=date]{min-width:0;width:100%}
   .field textarea{height:44px;min-height:44px}
 }
 .row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;gap:8px !important}
-.row2 .field input{height:36px !important;padding:4px 8px !important;font-size:16px !important;text-align:center;line-height:1.2;width:100%;min-width:0;max-width:100%;display:block}
+.row2 .field input{height:36px !important;padding:4px 8px !important;font-size:calc(16px / var(--zf,1)) !important;text-align:center;line-height:1.2;width:100%;min-width:0;max-width:100%;display:block}
 .row2 input[type=date]{-webkit-appearance:none;appearance:none;background:#fff;min-height:36px}
 .row2 input[type=date]::-webkit-date-and-time-value{text-align:center;min-height:1.2em;margin:0}
 .row2 input[type=number]{-moz-appearance:textfield}
@@ -338,6 +332,56 @@ body.cus-open #invView{display:none}
 tr.inv.rej,tr.inv.rej:hover{background:#fff1f1}
 tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 @media(max-width:640px){tr.inv.rej{border:2px solid #c81e1e;border-right-width:6px}tr.inv.rej td:first-child{box-shadow:none}}
+/* ---------- الجوال: نفس الشكل على الآيفون والأندرويد ---------- */
+@media(max-width:640px){
+  html{touch-action:manipulation}
+  .hero{padding:calc(8px + env(safe-area-inset-top)) 12px 8px !important;border-bottom-width:3px}
+  .brand{flex-direction:row;gap:10px}
+  .logo-badge{padding:2px 8px}
+  .logo-badge img{height:32px}
+  .hero h1{font-size:20px !important}
+  .hero p{font-size:11px}
+  .hero .line{display:none}
+
+  /* القائمة تثبت فوق: الأيقونات في صف واحد، وسطر الاسم يطلع مع النزول */
+  .top{flex-wrap:nowrap;position:sticky;top:calc(env(safe-area-inset-top) - var(--toprow,0px));z-index:40;gap:6px;padding:6px;margin-bottom:10px;box-shadow:0 4px 12px rgba(122,86,15,.16)}
+  .top-right{flex:none}
+  .tiles{flex:none;display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(42px,1fr);gap:3px;overflow-x:auto;scrollbar-width:none}
+  .tiles::-webkit-scrollbar{display:none}
+  .tile{min-height:52px;font-size:10px;padding:4px 1px;gap:2px;border-radius:9px;line-height:1.15}
+  .tile .ti{font-size:17px}
+  #attachmentsBody{scroll-margin-top:90px}
+
+  .pending-bar{padding:9px 12px;font-size:14px;margin-bottom:8px}
+  .stats{grid-template-columns:repeat(6,1fr);margin-bottom:10px}
+  .stat{grid-column:span 2;padding:6px;border-right-width:4px}
+  .stat.wide{grid-column:span 3;padding:6px 8px;flex-wrap:wrap;gap:0 6px}
+  .stat.wide strong{font-size:14px}
+  .card{padding:10px}
+  .toolbar{gap:6px;margin-bottom:10px}
+  .toolbar #openAddModalBtn{min-height:46px}
+  .search-input,.select-input,.field select.req-select{height:40px;padding:0 10px}
+  tr.inv td{padding:5px 0}
+  tr.inv .thumb{width:48px;height:48px}
+}
+/* النوافذ: تملأ الشاشة، زر الإغلاق ثابت فوق وأزرار الحفظ ثابتة تحت */
+@media(max-width:640px),(pointer:coarse) and (max-height:520px){
+  html.m-open{overflow:hidden}
+  html.m-open #ghBar,html.m-open #installFab{display:none !important}
+  .modal-backdrop{padding:0;align-items:stretch;top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%);backdrop-filter:none}
+  .modal{display:flex;flex-direction:column;max-width:none !important;width:100%;height:100%;max-height:none;border-radius:0;border-top-width:0;padding:0 14px;overflow-x:hidden;overscroll-behavior:contain;scroll-padding:62px 0 80px}
+  .modal > *{flex-shrink:0}
+  .modal-header{position:sticky;top:0;z-index:6;margin:0 -14px 10px;padding:calc(7px + env(safe-area-inset-top)) 14px 7px;background:#fffdf7;border-top:4px solid var(--gold);border-bottom:1px solid var(--line);gap:10px}
+  .modal-header h2{font-size:16px;min-width:0;overflow-wrap:anywhere}
+  .close-btn{width:40px;height:40px;min-height:40px;flex:none}
+  .modal-footer,.img-viewer > div:last-child{position:sticky;bottom:0;z-index:5;margin:auto -14px 0 !important;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#fffdf7;border-top:1px solid var(--line)}
+  .modal-footer .btn{min-height:46px}
+  #empList,#projList{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .img-viewer img{align-self:center;margin-bottom:10px}
+  #fileReadyModal{align-items:center;padding:16px}
+  #fileReadyModal .modal{height:auto;max-height:100%;max-width:360px !important;border-radius:18px;border-top-width:5px;padding:20px}
+  #pushGate .pg{max-height:100%}
+}
 </style>
 <style>#bootLoading{text-align:center;padding:60px 20px;color:var(--muted,#8a7a55);font-size:15px}#bootLoading .sp{width:38px;height:38px;margin:0 auto 14px;border:4px solid #e9dcb8;border-top-color:#b8902a;border-radius:50%;animation:bootSp .8s linear infinite}@keyframes bootSp{to{transform:rotate(360deg)}}</style>
 </head>
@@ -929,6 +973,60 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   </div>
 </div>
 
+<script>
+/* ضبط شاشة الجوال (آيفون وأندرويد): حجم الصفحة ＋/－، لوحة المفاتيح، والنوافذ المفتوحة */
+(function () {
+  var H = document.documentElement, vv = window.visualViewport, z = 1;
+  var meta = document.querySelector("meta[name=viewport]"), base = meta.content;
+  var top = document.querySelector(".top"), row = document.querySelector(".top-right"), tiles = document.getElementById("tilesBox");
+  var modals = [].slice.call(document.querySelectorAll(".modal-backdrop"));
+  function zoomChanged() {
+    z = parseFloat(H.style.zoom) || 1;
+    H.style.setProperty("--zf", Math.min(1, z)); // خط الخانات ما ينزل عن 16 عشان الآيفون ما يسوي زوم
+    keyboard();
+  }
+  // سطر الاسم يختفي مع النزول وتبقى الأيقونات (ومن ما عنده أيقونات يبقى السطر نفسه)
+  function menu() {
+    var h = tiles.offsetHeight ? row.offsetHeight + 8 : 0;
+    H.style.setProperty("--toprow", h + "px");
+  }
+  // لما تفتح لوحة المفاتيح تصغر النافذة على الجزء الظاهر
+  var wasOpen = false;
+  function keyboard() {
+    if (!vv) return;
+    var open = Math.abs(vv.scale - 1) < 0.02 && window.innerHeight - vv.height > 100;
+    if (open) {
+      H.style.setProperty("--vvt", vv.offsetTop / z + "px");
+      H.style.setProperty("--vvh", vv.height / z + "px");
+    } else { H.style.removeProperty("--vvt"); H.style.removeProperty("--vvh"); }
+    if (open && !wasOpen) setTimeout(showField, 80);
+    wasOpen = open;
+  }
+  function showField() {
+    var a = document.activeElement;
+    if (a && a.closest && a.closest(".modal") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.scrollIntoView({ block: "nearest" });
+  }
+  function modalChanged() {
+    H.classList.toggle("m-open", modals.some(function (m) { return m.classList.contains("open"); }));
+    // التكبير بالأصابع يبقى شغال لصورة الفاتورة فقط
+    var c = document.getElementById("viewImageModal").classList.contains("open") ? base.replace("maximum-scale=1", "maximum-scale=5") : base;
+    if (meta.content !== c) meta.content = c;
+  }
+  var lastZoom = H.style.zoom;
+  new MutationObserver(function () { if (H.style.zoom !== lastZoom) { lastZoom = H.style.zoom; zoomChanged(); } }).observe(H, { attributes: true, attributeFilter: ["style"] });
+  var mo = new MutationObserver(function (list) {
+    modalChanged();
+    list.forEach(function (x) { // كل نافذة تفتح من أولها
+      if (x.target.classList.contains("open") && !/(^| )open( |$)/.test(x.oldValue || "")) { var b = x.target.querySelector(".modal"); if (b) b.scrollTop = 0; }
+    });
+  });
+  modals.forEach(function (m) { mo.observe(m, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }); });
+  if (vv) { vv.addEventListener("resize", keyboard); vv.addEventListener("scroll", keyboard); }
+  window.addEventListener("resize", function () { menu(); if (H.classList.contains("m-open")) setTimeout(showField, 80); });
+  if (window.ResizeObserver) { var ro = new ResizeObserver(menu); ro.observe(row); ro.observe(tiles); ro.observe(top); }
+  zoomChanged(); menu();
+})();
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
