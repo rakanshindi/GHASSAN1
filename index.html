@@ -112,7 +112,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .ms-panel label:hover{background:#f6eedb}
 .ms-panel input{width:18px;height:18px;accent-color:var(--gold);flex:none}
 .ms-panel .ms-all{border-bottom:1px solid var(--line);margin-bottom:4px;font-weight:bold}
-.ms-panel .ms-done{width:100%;margin-top:6px}
+.ms-panel .ms-done{width:100%;margin-top:6px;position:sticky;bottom:0}
+.more-box{display:none;flex-basis:100%;gap:10px;flex-wrap:wrap;align-items:flex-end;background:#fbf5e6;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.more-box.open{display:flex}
+.more-box>label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.more-box #dupBtn{height:44px}
+#moreBtn{cursor:pointer;text-align:right}
+#moreBtn.on,.ms-btn.on,#statusFilter.on{border-color:var(--gold);background:#f6eedb;font-weight:700}
+#clrBtn{height:44px}
 .range-box{display:none;align-items:center;gap:6px;flex-wrap:wrap;background:#fffdf7;border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:13px;color:var(--ink)}
 .range-box input{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 6px;font-family:inherit;font-size:13px;background:#fff;color:var(--ink)}
 
@@ -200,7 +207,14 @@ input[type=date]{min-width:0;width:100%}
   .toolbar .search-input{grid-column:1/-1;min-width:0;width:100%}
   .select-input{min-width:0;width:100%}
   .ms-wrap{min-width:0;width:100%}
-  .ms-panel{max-width:90vw}
+  .toolbar{position:relative}
+  .ms-wrap{position:static}
+  .ms-panel{top:auto;right:0;left:0;width:auto;max-width:none;margin-top:4px}
+  .toolbar .more-box{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+  .toolbar .more-box.open{display:grid}
+  .toolbar .more-box #dupBtn{height:40px;grid-column:1/-1}
+  .toolbar #clrBtn{grid-column:1/-1;height:40px}
+  .toolbar.emp #moreBtn{grid-column:1/-1}
   .toolbar .range-box{grid-column:1/-1;justify-content:center}
   .range-box input{flex:1;min-width:0}
 
@@ -507,38 +521,47 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   <div class="card">
     <div class="toolbar">
       <button class="btn green" id="openAddModalBtn">➕ إرفاق جديد</button>
+      <div id="projFilter" class="ms-wrap" style="display:none">
+        <button type="button" class="select-input ms-btn" id="projFilterBtn">🏗️ كل المشاريع</button>
+        <div class="ms-panel" id="projFilterPanel"></div>
+      </div>
       <div id="empFilter" class="ms-wrap" style="display:none">
         <button type="button" class="select-input ms-btn" id="empFilterBtn">👥 كل الموظفين</button>
         <div class="ms-panel" id="empFilterPanel"></div>
       </div>
-      <select id="projFilter" class="select-input" style="display:none"></select>
-      <select id="vatFilter" class="select-input" style="display:none">
-        <option value="all">🧾 كل الفواتير</option>
-        <option value="yes">✅ فواتير الضريبة فقط</option>
-        <option value="no">🚫 فواتير بدون ضريبة</option>
-      </select>
       <select id="statusFilter" class="select-input">
         <option value="all">📋 كل الحالات</option>
-        <option value="mine">⏳ بانتظار اعتمادي</option>
         <option value="pending">⏳ بانتظار الاعتماد</option>
         <option value="approved">✅ معتمدة</option>
         <option value="rejected">❌ مرفوضة</option>
-        <option value="myrej">❌ فواتيري المرفوضة</option>
       </select>
-      <select id="dateBasis" class="select-input">
-        <option value="added">⏱️ تاريخ الإضافة</option>
-        <option value="inv">📅 تاريخ الفاتورة</option>
-      </select>
-      <select id="addedFilter" class="select-input"></select>
-      <div class="range-box" id="rangeBox">
-        <span>من</span><input type="date" id="rangeFrom">
-        <span>إلى</span><input type="date" id="rangeTo">
+      <button type="button" class="select-input" id="moreBtn" aria-expanded="false">⚙️ فلاتر أكثر</button>
+      <div class="more-box" id="moreBox">
+        <label>الضريبة
+          <select id="vatFilter" class="select-input">
+            <option value="all">🧾 كل الفواتير</option>
+            <option value="yes">✅ فواتير الضريبة فقط</option>
+            <option value="no">🚫 فواتير بدون ضريبة</option>
+          </select></label>
+        <label>الترتيب
+          <select id="sortSelect" class="select-input">
+            <option value="desc">⬇️ من الأجدد للأقدم</option>
+            <option value="asc">⬆️ من الأقدم للأجدد</option>
+          </select></label>
+        <label>حسب أي تاريخ
+          <select id="dateBasis" class="select-input">
+            <option value="added">⏱️ تاريخ الإضافة</option>
+            <option value="inv">📅 تاريخ الفاتورة</option>
+          </select></label>
+        <label>الفترة
+          <select id="addedFilter" class="select-input"></select></label>
+        <div class="range-box" id="rangeBox">
+          <span>من</span><input type="date" id="rangeFrom">
+          <span>إلى</span><input type="date" id="rangeTo">
+        </div>
+        <button class="btn secondary sm" id="dupBtn" style="display:none">🔎 المكرر</button>
       </div>
-      <button class="btn secondary sm" id="dupBtn" style="display:none">🔎 المكرر</button>
-      <select id="sortSelect" class="select-input">
-        <option value="desc">⬇️ من الأجدد للأقدم</option>
-        <option value="asc">⬆️ من الأقدم للأجدد</option>
-      </select>
+      <button type="button" class="btn secondary sm" id="clrBtn" style="display:none">✖ مسح الفلاتر</button>
       <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
     </div>
     <div id="speedStatus" style="display:none;margin:8px 0;padding:8px 12px;border-radius:10px;background:#fbf5e6;border:1px solid #e6d3a3;color:#8a6414;font-weight:700;font-size:13px;text-align:center"></div>
@@ -1067,7 +1090,7 @@ let myEmpData = {};
 let changingPin = false;
 let filterDup = false;
 let filterEmp = new Set(); // فاضي = كل الموظفين
-let filterProj = "all";
+let filterProj = new Set(); // فاضي = كل المشاريع
 let filterVat = "all";
 let filterAdded = "all";
 // dateBasis: على أي تاريخ يشتغل الفلتر والترتيب (added = تاريخ الإضافة، inv = تاريخ الفاتورة)
@@ -1108,10 +1131,8 @@ function shares(item) {
   return t.map((name, i) => ({ name, amount: a[i] }));
 }
 function effAmount(item) {
-  if (filterProj !== "all") {
-    const sx = shares(item).find(x => x.name === filterProj);
-    return sx ? sx.amount : 0;
-  }
+  // المشاريع المختارة: نصيبها فقط من الفاتورة المقسومة
+  if (filterProj.size) return shares(item).reduce((s, x) => s + (filterProj.has(x.name) ? Math.round(x.amount * 100) : 0), 0) / 100;
   return Number(item.amount) || 0;
 }
 /* ---------- ضريبة القيمة المضافة (15%) ---------- */
@@ -1438,23 +1459,20 @@ function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
   $("meBtn").style.display = code ? "" : "none";
-  filterEmp = new Set(); filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all";
-  filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
-  dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
-  sortDir = "desc"; $("sortSelect").value = sortDir;
-  filterStatus = "all";
+  clearFilters();
+  $("moreBox").classList.remove("open"); $("moreBtn").setAttribute("aria-expanded", "false");
+  $("moreBtn").closest(".toolbar").classList.toggle("emp", !admin);
   // جاي من الإشعار: نعرض الفواتير اللي تنتظر اعتماده أو المرفوضة
   const fromPush = new URLSearchParams(location.search).get("f");
   if (fromPush === "mine" || fromPush === "rejected") {
     filterStatus = fromPush;
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
   }
-  $("statusFilter").value = filterStatus;
+  paintFilters();
   updateBadge();
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين وكل أزرار التحميل — الباقي للجميع (الموظف على فواتيره فقط)
   ["empManageBtn", "projManageBtn", "empFilter", "invNoBtn", "exportBtn", "vatExportBtn", "pdfBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
-  ["tilesBox", "projFilter", "vatFilter", "dupBtn"].forEach(id => $(id).style.display = "");
-  filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
+  ["tilesBox", "projFilter", "dupBtn"].forEach(id => $(id).style.display = "");
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) { listenToEmployees(); listenToPushSubs(); }
   else { employeesMap = {}; employeesData = {}; if (pushSubsUnsub) { pushSubsUnsub(); pushSubsUnsub = null; } }
@@ -1694,12 +1712,39 @@ function updateEmpBtn() {
 function updateProjFilter() {
   // المدير يشوف كل المشاريع، والموظف يشوف المشاريع اللي في فواتيره فقط
   const names = [...new Set([...(isAdmin ? Object.values(projectsMap) : []), ...attachments.flatMap(itemTargets)])].filter(Boolean).sort((x, y) => x.localeCompare(y, "ar"));
-  if (filterProj !== "all" && !names.includes(filterProj)) filterProj = "all";
-  $("projFilter").innerHTML =
-    `<option value="all">🏗️ كل المشاريع</option>` +
-    names.map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
-  $("projFilter").value = filterProj;
+  [...filterProj].forEach(n => { if (!names.includes(n)) filterProj.delete(n); });
+  $("projFilterPanel").innerHTML =
+    `<label class="ms-all"><input type="checkbox" data-all="1"${filterProj.size ? "" : " checked"}> 🏗️ كل المشاريع</label>` +
+    names.map(n => `<label><input type="checkbox" data-proj="${escapeHTML(n)}"${filterProj.has(n) ? " checked" : ""}> ${escapeHTML(n)}</label>`).join("") +
+    `<button type="button" class="btn green sm ms-done" id="projFilterDone">تم</button>`;
+  paintFilters();
 }
+/* ---------- شكل الفلاتر: المختار، عدد الفلاتر داخل "فلاتر أكثر"، وزر المسح ---------- */
+const BAR_STATUS = { mine: "⏳ بانتظار اعتمادي", myrej: "❌ فواتيري المرفوضة" }; // تتفعل من الشريط أول الصفحة فقط
+function paintFilters() {
+  const pb = $("projFilterBtn"), n = filterProj.size;
+  pb.textContent = !n ? "🏗️ كل المشاريع" : n === 1 ? "🏗️ " + [...filterProj][0] : n === 2 ? "🏗️ مشروعين محددين" : `🏗️ ${n} ${n <= 10 ? "مشاريع محددة" : "مشروع محدد"}`;
+  pb.classList.toggle("on", !!n); $("empFilterBtn").classList.toggle("on", !!filterEmp.size);
+  const st = $("statusFilter"), dyn = st.querySelector("[data-bar]");
+  if (dyn && dyn.value !== filterStatus) dyn.remove();
+  if (BAR_STATUS[filterStatus] && !st.querySelector("[data-bar]")) st.insertAdjacentHTML("beforeend", `<option data-bar="1" value="${filterStatus}">${BAR_STATUS[filterStatus]}</option>`);
+  st.value = filterStatus; st.classList.toggle("on", filterStatus !== "all");
+  const more = (filterVat !== "all") + (filterAdded !== "all") + (filterDup ? 1 : 0);
+  $("moreBtn").textContent = "⚙️ فلاتر أكثر" + (more ? ` (${more})` : ""); $("moreBtn").classList.toggle("on", !!more);
+  const any = more || n || filterEmp.size || filterStatus !== "all" || dateBasis !== "added" || sortDir !== "desc" || $("searchInput").value.trim();
+  $("clrBtn").style.display = any ? "" : "none";
+}
+// يرجّع كل الفلاتر لوضعها الأول (بدون إعادة رسم الجدول)
+function clearFilters() {
+  filterEmp = new Set(); filterProj = new Set(); filterVat = "all"; $("vatFilter").value = "all"; $("searchInput").value = "";
+  filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
+  dateBasis = "added"; $("dateBasis").value = dateBasis; updateAddedFilter();
+  sortDir = "desc"; $("sortSelect").value = sortDir;
+  filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
+  filterStatus = "all";
+}
+$("clrBtn").onclick = () => { clearFilters(); updateFilters(); renderTable(); };
+$("moreBtn").onclick = () => $("moreBtn").setAttribute("aria-expanded", String($("moreBox").classList.toggle("open")));
 /* ---------- فلتر تاريخ الفاتورة (اليوم، أمس، من إلى، الشهور) + من إلى في قائمة الترتيب حسب تاريخ الإضافة ---------- */
 const AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 // يوم رفع الفاتورة على الموقع (YYYY-MM-DD)، والقديمة بدون وقت رفع تنحسب على تاريخ الفاتورة
@@ -1753,7 +1798,7 @@ $("addedFilter").onchange = function() {
   renderTable();
 };
 $("rangeFrom").onchange = $("rangeTo").onchange = () => renderTable();
-$("empFilterBtn").onclick = e => { e.stopPropagation(); $("empFilterPanel").classList.toggle("open"); };
+$("empFilterBtn").onclick = e => { e.stopPropagation(); $("projFilterPanel").classList.remove("open"); $("empFilterPanel").classList.toggle("open"); };
 $("empFilterPanel").onclick = e => { e.stopPropagation(); if (e.target.id === "empFilterDone") $("empFilterPanel").classList.remove("open"); };
 $("empFilterPanel").onchange = e => {
   const v = e.target.dataset.emp;
@@ -1766,20 +1811,27 @@ $("empFilterPanel").onchange = e => {
   updateEmpBtn();
   renderTable();
 };
-document.addEventListener("click", () => $("empFilterPanel").classList.remove("open"));
-$("projFilter").onchange = function() { filterProj = this.value; renderTable(); };
+$("projFilterBtn").onclick = e => { e.stopPropagation(); $("empFilterPanel").classList.remove("open"); $("projFilterPanel").classList.toggle("open"); };
+$("projFilterPanel").onclick = e => { e.stopPropagation(); if (e.target.id === "projFilterDone") $("projFilterPanel").classList.remove("open"); };
+$("projFilterPanel").onchange = e => {
+  const t = e.target;
+  if (t.dataset.all) filterProj.clear();
+  else if (t.checked) filterProj.add(t.dataset.proj); else filterProj.delete(t.dataset.proj);
+  $("projFilterPanel").querySelectorAll("input").forEach(b => { b.checked = b.dataset.all ? !filterProj.size : filterProj.has(b.dataset.proj); });
+  renderTable();
+};
+document.addEventListener("click", () => ["empFilterPanel", "projFilterPanel"].forEach(id => $(id).classList.remove("open")));
 $("vatFilter").onchange = function() { filterVat = this.value; renderTable(); };
 $("statusFilter").onchange = function() { filterStatus = this.value; renderTable(); };
 $("pendingBar").onclick = () => {
   filterStatus = filterStatus === "mine" ? "all" : "mine";
-  $("statusFilter").value = filterStatus;
   renderTable();
 };
 /* الشريط الأحمر أول الصفحة: لصاحب الفواتير المرفوضة لين يعدلها كلها */
 const isMyRej = i => i.status === "rejected" && isMine(i);
 function renderRejBar() {
   const n = attachments.filter(isMyRej).length, bar = $("rejBar");
-  if (!n && filterStatus === "myrej") { filterStatus = "all"; $("statusFilter").value = "all"; }
+  if (!n && filterStatus === "myrej") filterStatus = "all";
   bar.style.display = n ? "block" : "none";
   const t = n === 1 ? "فاتورة مرفوضة" : n === 2 ? "فاتورتين مرفوضتين" : n <= 10 ? `${n} فواتير مرفوضة` : `${n} فاتورة مرفوضة`;
   bar.innerHTML = `❌ يوجد لديك ${t}، أرجو تعديلها<small>${filterStatus === "myrej" ? "اضغط لعرض كل الفواتير" : "اضغط هنا لعرضها وتعديلها"}</small>`;
@@ -1787,12 +1839,8 @@ function renderRejBar() {
 $("rejBar").onclick = () => {
   const on = filterStatus !== "myrej" || document.body.classList.contains("cus-open");
   document.body.classList.remove("cus-open");
-  if (on) { // نشيل باقي الفلاتر عشان تطلع كلها
-    filterEmp = new Set(); filterProj = "all"; filterVat = "all"; $("vatFilter").value = "all"; $("searchInput").value = "";
-    filterAdded = "all"; $("rangeFrom").value = ""; $("rangeTo").value = ""; $("rangeBox").style.display = "none";
-    filterDup = false; $("dupBtn").textContent = "🔎 المكرر";
-  }
-  filterStatus = on ? "myrej" : "all"; $("statusFilter").value = filterStatus;
+  if (on) clearFilters(); // نشيل باقي الفلاتر عشان تطلع كلها
+  filterStatus = on ? "myrej" : "all";
   updateFilters(); updateAddedFilter(); renderTable();
   if (on) $("attachmentsBody").scrollIntoView({ behavior: "smooth", block: "start" });
 };
@@ -2224,7 +2272,7 @@ function getFiltered() {
       ? filterEmp.has("__admin")
       : filterEmp.has(i.empCode));
   }
-  if (filterProj !== "all") list = list.filter(i => itemTargets(i).includes(filterProj));
+  if (filterProj.size) list = list.filter(i => itemTargets(i).some(t => filterProj.has(t)));
   if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
   list = filterByStatus(list);
   list = filterByAdded(list);
@@ -2257,6 +2305,7 @@ function upTime(ms) {
 function renderTable() {
   renderRejBar();
   renderPendingBar();
+  paintFilters();
   cusChanged();
   const filtered = getFiltered();
   const sum = filtered.reduce((s, i) => s + effAmount(i), 0);
@@ -2283,7 +2332,7 @@ function renderTable() {
     const tags = sh.filter(x => x.name).map(x =>
       `<span class="tag">${escapeHTML(x.name)}${multi ? " ← " + money(x.amount) : ""}</span>`).join("");
     const shownAmount = effAmount(item);
-    const amountHTML = (filterProj !== "all" && multi)
+    const amountHTML = (filterProj.size && Math.round(shownAmount * 100) !== Math.round((Number(item.amount) || 0) * 100))
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
     const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>`
@@ -3392,14 +3441,15 @@ $("exportBtn").onclick = async function() {
     const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
     const addLbl = addedLabel() ? " - " + addedLabel() : "";
     const stLbl = statusLabel() ? " - " + statusLabel() : "";
-    const filterLabel = (filterProj === "all" ? empPart : `${empPart} - ${filterProj}`) + vatPartLbl + stLbl + addLbl;
+    const projPart = [...filterProj].join("، ");
+    const filterLabel = (!filterProj.size ? empPart : `${empPart} - ${projPart}`) + vatPartLbl + stLbl + addLbl;
     ws.mergeCells("A2:K2");
     const s = ws.getCell("A2");
     s.value = `تقرير أرشيف الفواتير  |  ${filterLabel}  |  بتاريخ ${localDate()}`;
     s.font = { name: "Arial", size: 12, bold: true, color: { argb: INK } };
     s.alignment = center;
     s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CREAM2 } };
-    ws.getRow(2).height = 26;
+    ws.getRow(2).height = Math.max(26, Math.ceil(s.value.length / 130) * 20);
 
     const headers = ["التاريخ", "الموظف", "المشروع / العمارة", "المبلغ (ر.س)", "شامل الضريبة؟", "مبلغ الضريبة (ر.س)", "الملاحظة", "طلبها", "الحالة", "ملاحظة الاعتماد", "رقم الفاتورة (للاستيراد)"];
     const hr = ws.getRow(3);
@@ -3418,7 +3468,7 @@ $("exportBtn").onclick = async function() {
     list.forEach(a => {
       const sh = shares(a);
       sh.forEach(sx => {
-        if (filterProj !== "all" && sx.name !== filterProj) return;
+        if (filterProj.size && !filterProj.has(sx.name)) return;
         exportRows.push({ a, name: sx.name, amount: sx.amount, n: sh.length, vat: a.vat === true ? vatPart(sx.amount) : 0 });
       });
     });
@@ -3471,7 +3521,9 @@ $("exportBtn").onclick = async function() {
     const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `ارشيف_الفواتير_${(isAdmin && !filterEmp.size && filterProj === "all" && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : (filterEmp.size > 3 ? filterLabel.replace(empPart, filterEmp.size + " موظفين") : filterLabel)}_${localDate()}.xlsx`;
+    let fileLbl = filterEmp.size > 3 ? filterLabel.replace(empPart, () => filterEmp.size + " موظفين") : filterLabel;
+    if (filterProj.size > 3) fileLbl = fileLbl.replace(projPart, () => filterProj.size + " مشاريع");
+    link.download = `ارشيف_الفواتير_${(isAdmin && !filterEmp.size && !filterProj.size && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : fileLbl}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
