@@ -92,6 +92,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .vat-info div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 .vat-info b{font-weight:800}.vat-info b.v{color:#15803d}
 .vat-tag{color:#15803d;font-weight:700;font-size:12px}
+.noinv-tag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#fff7ed;border:1px solid #f59e0b;color:#9a3412;font-weight:700;font-size:12px;white-space:nowrap}
 .autofill{background:#e8f6ee !important;border-color:#15803d !important}
 .seller-box{margin-top:-4px}.seller-box .row2{margin-bottom:0}
 .vat-radio.autofill{border-radius:10px;padding:2px}
@@ -2335,7 +2336,7 @@ function renderTable() {
     const amountHTML = (filterProj.size && Math.round(shownAmount * 100) !== Math.round((Number(item.amount) || 0) * 100))
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
-    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}</small>`
+    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}${isAdmin && !invNoOf(item) ? `<br><span class="noinv-tag">⚠️ بدون رقم فاتورة</span>` : ""}</small>`
       : waitingForMe(item) ? `<br><small style="font-weight:700;color:${item.vat === false ? "#374151" : "#a16207"}">🧾 ضريبة: ${item.vat === false ? "لا" : "غير محددة"}</small>` : "";
     const empName = (isAdmin && item.empCode && item.empCode !== "admin")
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
