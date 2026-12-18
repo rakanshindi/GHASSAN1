@@ -224,10 +224,10 @@ input[type=date]{min-width:0;width:100%}
   table{min-width:0}
   thead{display:none}
   tr.inv{border:1px solid var(--line);border-right:5px solid var(--gold);border-radius:12px;margin-bottom:10px;padding:6px 12px;background:#fffdf7}
-  tr.inv td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:7px 0;font-size:14px;text-align:right}
-  tr.inv td::before{content:attr(data-label);font-weight:800;color:var(--gold-d);font-size:12px;flex-shrink:0}
+  tr.inv td{display:flex;justify-content:flex-start;align-items:center;gap:10px;border:0;padding:7px 0;font-size:14px;text-align:right}
+  tr.inv td::before{content:attr(data-label);font-weight:800;color:var(--gold-d);font-size:12px;flex-shrink:0;min-width:58px}
   tr.inv td.proj{align-items:flex-start}
-  tr.inv td.proj .val{text-align:left;flex:1}
+  tr.inv td.proj .val{text-align:right;flex:1}
   tr.inv td.actions{padding-top:10px;margin-top:4px;border-top:1px dashed var(--line)}
   tr.inv td.actions::before{display:none}
   tr.inv td.actions .btns{display:flex;gap:8px;flex-wrap:wrap;width:100%}
@@ -571,7 +571,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       <table>
         <thead>
           <tr>
-            <th>التاريخ</th><th>المشروع / العمارة</th><th>المبلغ</th><th>الملاحظة</th><th>صورة الفاتورة</th><th>إجراء</th>
+            <th>التاريخ</th><th>التصنيف</th><th>المبلغ</th><th>الملاحظة</th><th>صورة الفاتورة</th><th>إجراء</th>
           </tr>
         </thead>
         <tbody id="attachmentsBody">
@@ -610,10 +610,10 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
     </div>
 
     <div class="field">
-      <label>المشروع / العمارة، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
+      <label>التصنيف، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
       <div class="picker" id="addPicker">
         <div class="chips"></div>
-        <input class="picker-search" placeholder="🔍 ابحث عن مشروع أو شخص...">
+        <input class="picker-search" placeholder="🔍 ابحث عن تصنيف أو شخص...">
         <div class="picker-list"></div>
       </div>
       <div class="split-box" id="addSplit"></div>
@@ -693,10 +693,10 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       <select id="editReq" class="req-select"></select>
     </div>
     <div class="field">
-      <label>المشروع / العمارة، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
+      <label>التصنيف، أو الشخص لو كانت عهدة * (يمكن اختيار أكثر من واحد)</label>
       <div class="picker" id="editPicker">
         <div class="chips"></div>
-        <input class="picker-search" placeholder="🔍 ابحث عن مشروع أو شخص...">
+        <input class="picker-search" placeholder="🔍 ابحث عن تصنيف أو شخص...">
         <div class="picker-list"></div>
       </div>
       <div class="split-box" id="editSplit"></div>
@@ -2161,7 +2161,7 @@ function renderSplit(key) {
   const amount = Number($(key === "add" ? "attAmount" : "editAmount").value);
   if (pickers[key].size < 2 || !(amount > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
   const { names, res } = computeSplit(key);
-  box.innerHTML = `<div class="split-title">💰 يُقسم المبلغ بالتساوي، ويمكنك تعديل مبلغ كل مشروع:</div>` +
+  box.innerHTML = `<div class="split-title">💰 يُقسم المبلغ بالتساوي، ويمكنك تعديل مبلغ كل تصنيف:</div>` +
     names.map(n => `<div class="split-line"><span>${escapeHTML(n)}</span><input type="number" inputmode="decimal" min="0" step="0.01" data-split="${escapeHTML(n)}" value="${res[n].toFixed(2)}"></div>`).join("") +
     `<div class="split-status"></div><button type="button" class="btn secondary sm" data-splitreset="1" style="margin-top:6px">إعادة التقسيم بالتساوي</button>`;
   box.style.display = "block";
@@ -2357,7 +2357,7 @@ function renderTable() {
     return `
     <tr class="inv${item.status === "rejected" ? " rej" : ""}">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
-      <td class="proj" data-label="المشروع"><span class="val">${tags}${empName}</span></td>
+      <td class="proj" data-label="التصنيف"><span class="val">${tags}${empName}</span></td>
       <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
       <td data-label="الملاحظة"><span class="val">${escapeHTML(item.note || "-")}${apvHTML ? `<span class="apv-wrap">${apvHTML}</span>` : ""}</span></td>
       <td data-label="الصورة">${hasImage(item)
@@ -2648,7 +2648,7 @@ $("saveAttachmentBtn").onclick = async function() {
 
   const reqPid = $("attReq").value;
 
-  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
+  if (!targets.length) { alert("اختر تصنيفاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
   if (!reqPid) {
     alert(Object.keys(peopleMap).length ? "اختر مين طلب منك الفاتورة" : "قائمة الأسماء ما حمّلت. حدّث الصفحة، وإذا استمرت المشكلة كلّم المدير.");
     $("attReq").focus(); return;
@@ -2669,7 +2669,7 @@ $("saveAttachmentBtn").onclick = async function() {
   }
   if (!auth.currentUser) { alert("يرجى تسجيل الدخول أولاً"); return; }
   const sp = computeSplit("add");
-  if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
+  if (sp.diff !== 0) { alert("مجموع مبالغ التصنيفات لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
   if (!confirmIfDuplicate(date, amount, null)) return;
 
@@ -2837,7 +2837,7 @@ function editChanges(it, n) {
   add("المبلغ", money(it.amount), money(n.amount));
   add("التاريخ", it.date || "", n.date);
   const oT = itemTargets(it), sameT = [...oT].sort().join("|") === [...n.targets].sort().join("|");
-  if (!sameT) add("المشروع", oT.join(" + "), n.targets.join(" + "));
+  if (!sameT) add("التصنيف", oT.join(" + "), n.targets.join(" + "));
   else if (oT.length > 1 && Math.round(Number(it.amount) * 100) === Math.round(n.amount * 100)) {
     const was = {}; shares(it).forEach(x => was[x.name] = x.amount);
     n.targets.forEach((t, i) => add("حصة " + t, money(was[t]), money(n.splits[i])));
@@ -2862,14 +2862,14 @@ $("saveEditBtn").onclick = async function() {
   const amount = Number($("editAmount").value);
   const note = $("editNote").value.trim();
   const reqPid = $("editReq").value;
-  if (!targets.length) { alert("اختر مشروعاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
+  if (!targets.length) { alert("اختر تصنيفاً واحداً على الأقل، أو اسم الشخص لو كانت عهدة"); return; }
   if (!reqPid && (it.reqPid || resend)) { alert("اختر مين طلب الفاتورة"); return; }
   if (!date) { alert("اختر التاريخ"); return; }
   if (!(amount > 0)) { alert("أدخل مبلغاً صحيحاً"); return; }
   const vatChoice = vatSel("edit");
   if (!vatChoice) { alert("اختر هل المبلغ شامل الضريبة (نعم أو لا)"); return; }
   const sp = computeSplit("edit");
-  if (sp.diff !== 0) { alert("مجموع مبالغ المشاريع لا يساوي مبلغ الفاتورة"); return; }
+  if (sp.diff !== 0) { alert("مجموع مبالغ التصنيفات لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
   let qr = null;
   if (editBlob && editPendingQR) { try { qr = await Promise.race([editPendingQR, new Promise(r => setTimeout(() => r(null), 6000))]); } catch (_) {} }
@@ -2952,7 +2952,7 @@ function openDecide(id, undo = false) {
   const url = escapeHTML(thumbOf(it));
   $("apvDetails").innerHTML =
     `<div>👤 رفعها: <b>${escapeHTML(empLabel(it))}</b></div>` +
-    `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
+    `<div>🏗️ التصنيف: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
     `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b></div>` +
     apvVatHTML(it) +
     (it.note ? `<div>📝 ${escapeHTML(it.note)}</div>` : "") +
@@ -2988,7 +2988,7 @@ async function decide(status) {
   if (!it || !(apvUndo ? canUndoApv(it) && status === "rejected" : waitingForMe(it))) { closeApv(); return; }
   const note = $("apvNote").value.trim();
   if (status === "rejected" && !note) { alert("اكتب سبب الرفض في الملاحظة"); $("apvNote").focus(); return; }
-  if (status === "approved" && !confirm(`متأكد تعتمد الفاتورة؟\n\nالمبلغ: ${money(it.amount)}\nالمشروع: ${itemTargets(it).join(" + ") || "-"}\nرفعها: ${empLabel(it)}`)) return;
+  if (status === "approved" && !confirm(`متأكد تعتمد الفاتورة؟\n\nالمبلغ: ${money(it.amount)}\nالتصنيف: ${itemTargets(it).join(" + ") || "-"}\nرفعها: ${empLabel(it)}`)) return;
   const btns = [$("approveBtn"), $("rejectBtn")];
   btns.forEach(b => b.disabled = true);
   try {
@@ -3082,7 +3082,7 @@ function deleteAttachment(id) {
   pendingDelId = id;
   $("delDetails").innerHTML =
     `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b></div>` +
-    `<div>🏗️ المشروع: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
+    `<div>🏗️ التصنيف: <b>${escapeHTML(itemTargets(it).join(" + ") || "-")}</b></div>` +
     `<div>💰 المبلغ: <b>${money(it.amount)}</b></div>` +
     `<div>👤 الموظف: <b>${escapeHTML(empLabel(it))}</b></div>`;
   $("delModal").classList.add("open");
@@ -3225,7 +3225,7 @@ async function autofillFromQR(p) {
   if (qr.seller && !$("attNote").value.trim()) { $("attNote").value = qr.seller; $("attNote").classList.add("autofill"); }
   if (qr.vatNo) { $("attSellerVat").value = qr.vatNo; $("attSellerVat").classList.add("autofill"); }
   if (qr.seller) { $("attSellerName").value = qr.seller; $("attSellerName").classList.add("autofill"); }
-  setQrStatus("ok", "✅ تمت القراءة من الباركود" + (qr.seller ? " — " + escapeHTML(qr.seller) : "") + "<br><small>راجع الخانات الخضراء واختر المشروع، ثم احفظ</small>");
+  setQrStatus("ok", "✅ تمت القراءة من الباركود" + (qr.seller ? " — " + escapeHTML(qr.seller) : "") + "<br><small>راجع الخانات الخضراء واختر التصنيف، ثم احفظ</small>");
 }
 ["attDate", "attAmount", "attNote", "attSellerVat", "attSellerName"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("autofill")));
 document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListener("change", () => document.querySelector("#addModal .vat-radio").classList.remove("autofill")));
