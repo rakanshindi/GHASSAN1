@@ -3790,7 +3790,7 @@ const cusPhone = v => Object.values(employeesData).find(d => d.pid === v)?.phone
 const cusVisible = () => cusOk && (isAdmin || cusState.on === true);
 function cusPaint() {
   const vis = cusVisible();
-  $("cusBtn").style.display = vis ? "" : "none";
+  $("cusBtn").style.display = vis && isAdmin ? "" : "none"; // الموظف ما يشوف زر عهدته
   const n = vis ? cusRecs.filter(cusWaitingMe).length : 0, bar = $("cusBar");
   bar.style.display = n ? "block" : "none";
   bar.textContent = n === 1 ? "💼 عندك عهدة وحدة بانتظار اعتمادك" : `💼 عندك ${n} عهد بانتظار اعتمادك`;
@@ -3830,7 +3830,7 @@ function cusRender() {
   const one = !isAdmin || cusSel, pid = cusSel || myPid();
   const wait = cusRecs.filter(r => r.kind === "tr" && r.status !== "approved" && (one && isAdmin ? [r.from, r.to].includes(pid) : true))
     .sort((a, b) => cusWaitingMe(b) - cusWaitingMe(a) || b.createdAt - a.createdAt);
-  let h = `<div class="cus-head"><button class="btn secondary sm" data-cus="back" data-gh-safe>→ رجوع</button><h2>💼 ${one ? (isAdmin ? escapeHTML(pName(pid)) : "عهدتي") : "العهدة"}</h2>
+  let h = `<div class="cus-head"><button class="btn secondary sm" data-cus="back" data-gh-safe>→ رجوع</button><h2>💼 ${one ? (isAdmin ? escapeHTML(pName(pid)) : "عهد بانتظار اعتمادك") : "العهدة"}</h2>
     ${isAdmin ? `<button class="btn secondary sm" data-cus="new">➕ استلام من الشركة</button>` : ""}${isAdmin && !one ? `<button class="btn secondary sm" data-cus="addp">➕ شخص جديد</button>` : ""}</div>`;
   if (isAdmin && !one && !cusState.on) h += `<div class="cus-warn">العهد لسه ما انتقلت من موقع العهدة، فالأرصدة هنا مو كاملة والموظفون ما يشوفون هذي الصفحة.</div>`;
   if (isAdmin && !one) cusLinkable().forEach(([p, v]) => { h += `<div class="cus-warn">🔗 <b>${escapeHTML(pName(p))}</b> سوّى حساب${cusPhone(v) ? ` (جواله ${escapeHTML(cusPhone(v))})` : ""}، تربطه بعهدته؟<div style="display:flex;gap:6px;margin-top:8px"><button class="btn green sm" data-cus="linkto" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">🔗 ربط</button><button class="btn secondary sm" data-cus="nolink" data-pid="${escapeHTML(p)}" data-v="${escapeHTML(v)}">مو هو</button></div></div>`; });
@@ -3839,7 +3839,8 @@ function cusRender() {
     if (unk.length) h += `<div class="cus-warn">هذي الأسماء في مشاريع "عهدة فلان" وما لقينا لها شخص، فما نزلت لأحد: ${unk.map(n => `<button class="btn secondary sm" data-cus="who" data-n="${escapeHTML(n)}">${escapeHTML(n)}</button>`).join(" ")}</div>`;
   }
   if (wait.length) h += `<div class="cus-box"><h3>⏳ عهد ما انعتمدت (ما تنحسب في الرصيد)</h3>${wait.map(cusTrCard).join("")}</div>`;
-  if (!one) {
+  if (!isAdmin) { if (!wait.length) h += `<div class="empty">ما فيه عهد بانتظار اعتمادك</div>`; } // الموظف ما يشوف رصيد عهدته ولا حركاتها
+  else if (!one) {
     const all = cusPeople(), gone = all.filter(cusHid), L = all.filter(p => !cusHid(p)).map(p => ({ p, n: pName(p), t: cusTot(cusRows(p)), w: cusHeld(p, "pending") })).sort((a, b) => a.n.localeCompare(b.n, "ar"));
     const T = L.reduce((s, x) => ({ i: s.i + cents(x.t.i), o: s.o + cents(x.t.o) }), { i: 0, o: 0 }), inner = cusInner(L.map(x => x.p));
     T.i -= inner; T.o -= inner;
