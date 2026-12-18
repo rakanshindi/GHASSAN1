@@ -1,4 +1,4 @@
-// كل 5 دقايق: تذكير لكل شخص عنده فواتير بانتظار اعتماده + إشعار مرة وحدة للموظف لما تنرفض فاتورته
+// كل 5 دقايق: تذكير لكل شخص عنده فواتير بانتظار اعتماده + إشعار مرة وحدة للموظف لما تنرفض فاتورته + إشعار مرة وحدة لمن عليه الاعتماد لما تنعاد فاتورة مرفوضة
 import admin from "firebase-admin";
 import webpush from "web-push";
 import crypto from "node:crypto";
@@ -138,6 +138,47 @@ for (const inv of rejected.docs) {
 const same = before && Object.keys(before).length === Object.keys(done).length && Object.keys(done).every(k => before[k] === done[k]);
 if (!same) await rejRef.set({ done });
 console.log("مرفوضة:", rejected.size, "— رفض جديد:", news, before ? "" : "(أول تشغيل: القديمة بدون إشعار)");
+
+// المعادة بعد الرفض: إشعار مرة وحدة لمن عليه الاعتماد. done = رقم الفاتورة ← وقت إعادة الإرسال
+const resRef = db.collection("push_state").doc("resent");
+const resSnap = await resRef.get();
+const resBefore = resSnap.exists ? (resSnap.get("done") || {}) : null;
+const resDone = {};
+let resNews = 0;
+for (const inv of pending.docs) {
+  const at = inv.get("resentAt") || 0;
+  if (!at) continue;
+  if (!resBefore || resBefore[inv.id] === at) { resDone[inv.id] = at; continue; }
+  resNews++;
+  const pid = inv.get("reqPid");
+  const amount = Number(inv.get("amount")) || 0;
+  const who = String(inv.get("empName") || "").trim();
+  const msg = {
+    title: "🔁 فاتورة انعاد إرسالها بعد التعديل",
+    body: `المبلغ: ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ريال` + (who ? `\nمن: ${who}` : "") + "\nاضغط للمراجعة والاعتماد",
+    tag: "res-" + inv.id, f: "mine"
+  };
+  const res = [];
+  for (const s of subs.docs) if (pid && s.get("pid") === pid) res.push(await push(s, msg, { TTL: 86400 }));
+  if (res.includes("fail") && !res.includes("ok") && Date.now() - at < 86400000) continue;
+  resDone[inv.id] = at;
+}
+const resSame = resBefore && Object.keys(resBefore).length === Object.keys(resDone).length && Object.keys(resDone).every(k => resBefore[k] === resDone[k]);
+if (!resSame) await resRef.set({ done: resDone });
+console.log("معادة بعد الرفض — جديد:", resNews, resBefore ? "" : "(أول تشغيل: القديمة بدون إشعار)");
+
+// تجربة يدوية: نموذج من كل نوع إشعار لأجهزة المدير فقط
+if (process.env.TEST_ALL === "true") {
+  const mine = subs.docs.filter(s => s.get("pid") === "admin");
+  const samples = [
+    { title: "فواتير بانتظار اعتمادك", body: "🧪 تجربة: عندك فاتورة وحدة تحتاج اعتمادك، اضغط للمراجعة", tag: "t-pending", f: "mine" },
+    { title: "💼 عهدة بانتظار اعتمادك", body: "🧪 تجربة: عندك عهدة وحدة تحتاج اعتمادك، اضغط للمراجعة", tag: "t-custody", f: "cus" },
+    { title: "❌ فاتورتك انرفضت", body: "🧪 تجربة\nالمبلغ: 100 ريال\nالسبب: مثال\nاضغط للتعديل وإعادة الإرسال", tag: "t-rej", f: "rejected" },
+    { title: "🔁 فاتورة انعاد إرسالها بعد التعديل", body: "🧪 تجربة\nالمبلغ: 100 ريال\nاضغط للمراجعة والاعتماد", tag: "t-res", f: "mine" }
+  ];
+  for (const s of mine) for (const m of samples) await push(s, m, { TTL: 3600 });
+  console.log("تجربة: أجهزة المدير:", mine.length, "— إشعارات تجربة:", mine.length * samples.length);
+}
 
 console.log(`تم الإرسال: ${sent} — أجهزة محذوفة: ${removed} — فشل: ${failed}`);
 await stateRef.set({ at: Date.now(), sent, failed });
