@@ -342,6 +342,12 @@ body.cus-open #invView{display:none}
 .picker-sep{padding:8px 4px 4px;font-size:12px;font-weight:800;color:var(--gold-d)}
 #rejBar{display:none;width:100%;margin:0 0 12px;padding:14px;border:0;border-radius:14px;background:#c81e1e;color:#fff;font-family:inherit;font-size:17px;font-weight:800;line-height:1.6;text-align:center;cursor:pointer;box-shadow:0 4px 14px rgba(200,30,30,.35)}
 #rejBar small{display:block;font-size:13px;font-weight:600;opacity:.95}
+/* الأشرطة تثبت فوق الشاشة مع النزول */
+#stickHead{display:contents}
+#alertBars{position:sticky;top:0;z-index:39;background:var(--cream);margin:0 -4px;padding:0 4px}
+#alertBars:has(> button[style*="block"]){padding-top:6px;padding-bottom:4px;margin-bottom:8px;box-shadow:0 6px 8px -6px rgba(122,86,15,.25)}
+#alertBars #rejBar,#alertBars .pending-bar{margin:0 0 6px}
+body.cus-open #alertBars .pending-bar{display:none !important}
 tr.inv.rej,tr.inv.rej:hover{background:#fff1f1}
 tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 @media(max-width:640px){tr.inv.rej{border:2px solid #c81e1e;border-right-width:6px}tr.inv.rej td:first-child{box-shadow:none}}
@@ -357,13 +363,19 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   .hero .line{display:none}
 
   /* القائمة تثبت فوق: الأيقونات في صف واحد، وسطر الاسم يطلع مع النزول */
-  .top{flex-wrap:nowrap;position:sticky;top:calc(env(safe-area-inset-top) - var(--toprow,0px));z-index:40;gap:6px;padding:6px;margin-bottom:10px;box-shadow:0 4px 12px rgba(122,86,15,.16)}
+  #stickHead{display:block;position:sticky;top:calc(env(safe-area-inset-top) - var(--toprow,0px));z-index:40;background:var(--cream);margin:0 -12px 10px;padding:0 12px}
+  .top{flex-wrap:nowrap;gap:6px;padding:6px;margin-bottom:0;box-shadow:0 4px 12px rgba(122,86,15,.16)}
+  #alertBars{position:static;margin:0;padding:0;box-shadow:none !important}
+  #alertBars:has(> button[style*="block"]){padding:6px 0 0;margin:0}
+  #alertBars #rejBar{padding:7px 10px;font-size:14px;line-height:1.4;margin:0 0 5px;border-radius:11px}
+  #alertBars #rejBar small{font-size:11px}
+  #alertBars .pending-bar{padding:7px 10px;font-size:13px;margin:0 0 5px}
   .top-right{flex:none}
   .tiles{flex:none;display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(42px,1fr);gap:3px;overflow-x:auto;scrollbar-width:none}
   .tiles::-webkit-scrollbar{display:none}
   .tile{min-height:52px;font-size:10px;padding:4px 1px;gap:2px;border-radius:9px;line-height:1.15}
   .tile .ti{font-size:17px}
-  #attachmentsBody{scroll-margin-top:90px}
+  #attachmentsBody{scroll-margin-top:calc(var(--headh,90px) + 8px)}
 
   .pending-bar{padding:9px 12px;font-size:14px;margin-bottom:8px}
   .stats{grid-template-columns:repeat(6,1fr);margin-bottom:10px}
@@ -483,7 +495,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 
 <div id="app" style="display:none">
 <div class="wrap">
-  <button type="button" id="rejBar" data-gh-safe></button>
+  <div id="stickHead">
   <div class="top">
     <div class="top-right">
       <span class="role-badge" id="roleBadge"></span>
@@ -505,11 +517,17 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
     </div>
   </div>
 
-  <div id="cusView"></div>
-  <div id="invView">
+  <!-- الأشرطة (المرفوضة وبانتظار الاعتماد) ثابتة فوق مع النزول والطلوع -->
+  <div id="alertBars">
+  <button type="button" id="rejBar" data-gh-safe></button>
   <button type="button" class="pending-bar" id="cusBar"></button>
   <button type="button" class="pending-bar" id="cusLinkBar"></button>
   <button type="button" class="pending-bar" id="pendingBar"></button>
+  </div>
+  </div>
+
+  <div id="cusView"></div>
+  <div id="invView">
 
   <div class="stats">
     <div class="stat"><small>إجمالي مبالغ الفواتير</small><strong id="totalAmount">0 ر.س</strong></div>
@@ -1012,6 +1030,8 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   function menu() {
     var h = tiles.offsetHeight ? row.offsetHeight + 8 : 0;
     H.style.setProperty("--toprow", h + "px");
+    var sh = document.getElementById("stickHead");
+    if (sh) H.style.setProperty("--headh", Math.max(0, sh.offsetHeight - h) + "px");
   }
   // لما تفتح لوحة المفاتيح تصغر النافذة على الجزء الظاهر
   var wasOpen = false;
@@ -1046,7 +1066,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   modals.forEach(function (m) { mo.observe(m, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }); });
   if (vv) { vv.addEventListener("resize", keyboard); vv.addEventListener("scroll", keyboard); }
   window.addEventListener("resize", function () { menu(); if (H.classList.contains("m-open")) setTimeout(showField, 80); });
-  if (window.ResizeObserver) { var ro = new ResizeObserver(menu); ro.observe(row); ro.observe(tiles); ro.observe(top); }
+  if (window.ResizeObserver) { var ro = new ResizeObserver(menu); ro.observe(row); ro.observe(tiles); ro.observe(top); var sh0 = document.getElementById("stickHead"); if (sh0) ro.observe(sh0); }
   zoomChanged(); menu();
 })();
 </script>
