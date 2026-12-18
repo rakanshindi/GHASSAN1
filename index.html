@@ -543,6 +543,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
             <option value="all">🧾 كل الفواتير</option>
             <option value="yes">✅ فواتير الضريبة فقط</option>
             <option value="no">🚫 فواتير بدون ضريبة</option>
+            <option value="noinv" id="vatNoInvOpt">⚠️ ضريبة بدون رقم فاتورة</option>
           </select></label>
         <label>الترتيب
           <select id="sortSelect" class="select-input">
@@ -1474,6 +1475,10 @@ function applyRole(admin, code) {
   // للمدير فقط: إدارة الموظفين والمشاريع وفلتر الموظفين وكل أزرار التحميل — الباقي للجميع (الموظف على فواتيره فقط)
   ["empManageBtn", "projManageBtn", "empFilter", "invNoBtn", "exportBtn", "vatExportBtn", "pdfBtn"].forEach(id => $(id).style.display = admin ? "" : "none");
   ["tilesBox", "projFilter", "dupBtn"].forEach(id => $(id).style.display = "");
+  // خيار «ضريبة بدون رقم فاتورة» للمدير فقط (يُشال من القائمة للموظف)
+  if (!window.__vatNoInvOpt) window.__vatNoInvOpt = $("vatNoInvOpt");
+  if (admin) { if (!window.__vatNoInvOpt.parentNode) $("vatFilter").appendChild(window.__vatNoInvOpt); }
+  else { if (window.__vatNoInvOpt.parentNode) window.__vatNoInvOpt.remove(); if (filterVat === "noinv") { filterVat = "all"; $("vatFilter").value = "all"; } }
   if (empUnsub) { empUnsub(); empUnsub = null; }
   if (admin) { listenToEmployees(); listenToPushSubs(); }
   else { employeesMap = {}; employeesData = {}; if (pushSubsUnsub) { pushSubsUnsub(); pushSubsUnsub = null; } }
@@ -2274,7 +2279,8 @@ function getFiltered() {
       : filterEmp.has(i.empCode));
   }
   if (filterProj.size) list = list.filter(i => itemTargets(i).some(t => filterProj.has(t)));
-  if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
+  if (filterVat === "noinv") list = isAdmin ? list.filter(i => i.vat === true && !invNoOf(i)) : list;
+  else if (filterVat !== "all") list = list.filter(i => filterVat === "yes" ? i.vat === true : i.vat !== true);
   list = filterByStatus(list);
   list = filterByAdded(list);
   if (filterDup) {
@@ -3439,7 +3445,7 @@ $("exportBtn").onclick = async function() {
 
     const empPart = !isAdmin ? (myEmpName || "فواتيري")
       : empFilterLabel();
-    const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : "";
+    const vatPartLbl = filterVat === "yes" ? " - فواتير الضريبة فقط" : filterVat === "no" ? " - بدون ضريبة" : filterVat === "noinv" ? " - ضريبة بدون رقم فاتورة" : "";
     const addLbl = addedLabel() ? " - " + addedLabel() : "";
     const stLbl = statusLabel() ? " - " + statusLabel() : "";
     const projPart = [...filterProj].join("، ");
