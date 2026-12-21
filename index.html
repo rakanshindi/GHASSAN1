@@ -2335,11 +2335,13 @@ function renderTable() {
   paintFilters();
   cusChanged();
   const filtered = getFiltered();
-  const sum = filtered.reduce((s, i) => s + effAmount(i), 0);
+  // الموظف: المجاميع من الفواتير اللي رفعها هو فقط، إلا في "بانتظار اعتمادي" فتجمع اللي تنتظره
+  const counted = (isAdmin || filterStatus === "mine") ? filtered : filtered.filter(isMine);
+  const sum = counted.reduce((s, i) => s + effAmount(i), 0);
   $("totalAmount").textContent = money(sum);
-  $("totalCount").textContent = filtered.length;
+  $("totalCount").textContent = counted.length;
   let gross = 0, vatSum = 0;
-  filtered.forEach(i => { if (i.vat === true) { const a = effAmount(i); gross += a; vatSum += vatPart(a); } });
+  counted.forEach(i => { if (i.vat === true) { const a = effAmount(i); gross += a; vatSum += vatPart(a); } });
   gross = r2(gross); vatSum = r2(vatSum);
   $("totalGross").textContent = money(gross);
   $("totalVat").textContent = money(vatSum);
