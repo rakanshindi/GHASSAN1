@@ -3279,7 +3279,7 @@ const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح re
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
 const AI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]; // الأقوى أول، ثم الخفيف إذا خلص حده اليومي
 function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
-let aiReady = null;
+let aiReady = null, aiSkipUntil = 0; // لو الأقوى خلص حده أو تأخر: نتخطاه نص ساعة عشان ما ينتظر المستخدم كل مرة
 // يتحمّل وقت الحاجة فقط، وبتطبيق Firebase منفصل عشان ما يأثر على الدخول والفواتير
 function loadAI() {
   if (!aiReady) aiReady = (async () => {
@@ -3295,7 +3295,9 @@ function loadAI() {
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
       }, required: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
     };
-    return AI_MODELS.map(model => G.getGenerativeModel(ai, { model, generationConfig }, { timeout: 45000 }));
+    // الأقوى يعطى 15 ثانية فقط (المجاني يتأخر وقت الزحمة)، وبعدها نحوّل على الخفيف
+    return AI_MODELS.map((model, i) => G.getGenerativeModel(ai, { model,
+      generationConfig: i === 0 ? { ...generationConfig, thinkingConfig: { thinkingLevel: "LOW" } } : generationConfig }, { timeout: i === 0 ? 15000 : 40000 }));
   })().catch(e => { aiReady = null; throw e; });
   return aiReady;
 }
@@ -3313,9 +3315,10 @@ async function aiReadInvoice(src) {
   const models = await loadAI();
   const parts = [{ text: AI_PROMPT }, { inlineData: { mimeType: "image/jpeg", data } }];
   let err = null;
-  for (const m of models) {
+  for (const [i, m] of models.entries()) {
+    if (i === 0 && Date.now() < aiSkipUntil) continue;
     try { return JSON.parse((await m.generateContent(parts)).response.text()); }
-    catch (e) { console.warn("AI read", e); err = e; }
+    catch (e) { console.warn("AI read", e); err = e; if (i === 0) aiSkipUntil = Date.now() + 30 * 60000; }
   }
   throw err;
 }
