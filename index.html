@@ -3275,7 +3275,7 @@ document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListene
 /* ---------- قراءة صورة الفاتورة بالذكاء الاصطناعي (Gemini المجاني) ----------
    تشتغل فقط لو الباركود ما انقرأ، وللمدير (دخول الإيميل) فقط كتجربة.
    لإيقافها كلياً: خل AI_SITE_KEY فاضي. لفتحها للموظفين: شيل شرط isAdmin && !empCode. */
-const AI_SITE_KEY = ""; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
+const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
 const AI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]; // الأقوى أول، ثم الخفيف إذا خلص حده اليومي
 function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
