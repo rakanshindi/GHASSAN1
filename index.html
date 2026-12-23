@@ -3524,7 +3524,7 @@ function checkAI(o) {
   if (voucher && !(vat > 0)) out.vat = { v: "no", ok: false };
   else if (vat !== null && vat >= 0) out.vat = { v: vat > 0 ? "yes" : "no", ok: !un.has("vat_amount") && (vat === 0 || vatFits) };
   const no = toLatinDigits(text(o.seller_vat)).replace(/\D/g, "").slice(0, 15);
-  if (no && no !== OWN_VAT) out.vatNo = { v: no, ok: !un.has("seller_vat") && /^3\d{13}3$/.test(no) };
+  if (no && no !== OWN_VAT) out.vatNo = { v: no, ok: !un.has("seller_vat") && /^3\d{13}3$/.test(no) && !nearOwnVat(no) };
   if (text(o.seller_name) && !voucher) out.seller = { v: text(o.seller_name), ok: !un.has("seller_name") };
   if (text(o.invoice_no)) out.invNo = { v: text(o.invoice_no).slice(0, 60), ok: !un.has("invoice_no") };
   // الملاحظة: السند = المستلم - مقابل إيش، والفاتورة = الأصناف - البائع
@@ -3540,6 +3540,8 @@ function checkAI(o) {
 /* القراءة الثانية لفواتير الضريبة: الذكاء الاصطناعي أحياناً يفوّت رقم، فما نعتمد رقم الفاتورة إلا لو تطابقت القراءتين */
 const aiSecondRead = async src => aiAsk((await loadAI()).fast, await aiImages(src, 2000, 0.9));
 const goodVat = v => { const d = toLatinDigits(String(v ?? "")).replace(/\D/g, "").slice(0, 15); return /^3\d{13}3$/.test(d) && d !== OWN_VAT ? d : ""; };
+// يشبه رقمنا بفرق خانة أو خانتين: غالباً رقمنا وانقرأ أو انكتب غلط
+const nearOwnVat = d => d.length === 15 && [...d].filter((ch, i) => ch !== OWN_VAT[i]).length <= 2;
 const noKey = v => toLatinDigits(String(v ?? "")).toUpperCase().replace(/[^\p{L}\p{N}]/gu, "");
 function mergeReads(a, b) {
   const o = { ...a }, un = new Set([...(Array.isArray(a.unsure) ? a.unsure : [])]);
@@ -3547,9 +3549,15 @@ function mergeReads(a, b) {
   const va = goodVat(a.seller_vat), vb = goodVat(b && b.seller_vat);
   if (!va && vb) { o.seller_vat = vb; un.delete("seller_vat"); if (bun.has("seller_vat")) un.add("seller_vat"); }
   else if (va && vb && va !== vb) un.add("seller_vat");
-  else if (!va && !vb) { // ما عرف لمين الرقم: لو ما فيه إلا رقم ضريبي واحد في الورقة (غير رقمنا) نحطه بالأصفر
-    const all = [...new Set([a, b].flatMap(x => x && Array.isArray(x.vat_numbers) ? x.vat_numbers : []).map(goodVat).filter(Boolean))];
-    if (all.length === 1) { o.seller_vat = all[0]; un.add("seller_vat"); }
+  const seen = x => new Set((x && Array.isArray(x.vat_numbers) ? x.vat_numbers : []).map(goodVat).filter(Boolean));
+  const la = seen(a), lb = seen(b);
+  if (!va && !vb) { // ما عرف لمين الرقم: لو ما فيه إلا رقم ضريبي واحد في الورقة وهو مو رقمنا، فهو رقم البائع
+    const all = [...new Set([...la, ...lb])];
+    if (all.length === 1) { o.seller_vat = all[0]; if (la.size && lb.size) un.delete("seller_vat"); }
+    else if (la.size === 1 && lb.size === 1) { o.seller_vat = [...la][0]; un.add("seller_vat"); } // نفس الرقم وانقرأ بشكلين
+  } else { // قراءة شافت رقم ثاني مختلف: يحتاج تأكد
+    const v = va || vb;
+    if ((la.size && !la.has(v)) || (lb.size && !lb.has(v))) un.add("seller_vat");
   }
   const na = noKey(a.invoice_no), nb = noKey(b && b.invoice_no);
   if (!na && nb) o.invoice_no = b.invoice_no;
