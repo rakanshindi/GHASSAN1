@@ -2586,9 +2586,13 @@ async function pdfToImage(file) {
   const octx = out.getContext("2d");
   octx.fillStyle = "#ddd"; octx.fillRect(0, 0, W, H);
   let y = 0;
+  // كل صفحة لحالها للذكاء الاصطناعي: الصورة الطويلة تصغّر الأرقام عليه
+  const pageBlobs = [];
+  if (n > 1) for (const c of pages) pageBlobs.push(await canvasToBlob(c, "image/jpeg", 0.92));
   for (const c of pages) { octx.drawImage(c, 0, y); y += c.height + 12; c.width = c.height = 0; }
   const blob = await canvasToBlob(out, "image/jpeg", 0.92);
   out.width = out.height = 0;
+  if (pageBlobs.length) blob.pages = pageBlobs;
   try { pdf.destroy(); } catch (_) {}
   return { blob, qr, pages: n };
 }
@@ -2786,8 +2790,12 @@ $("saveAttachmentBtn").onclick = async function() {
   if (sp.diff !== 0) { alert("مجموع مبالغ التصنيفات لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
   // رقم الفاتورة يُقرأ بالخلفية: ننتظره شوي لو ما خلص
+  const hadNo = $("attInvNo").value.trim();
   const readNo = vatChoice === "yes" && invJob && invJob.p === pendingQR ? await waitInvNo(invJob, this, addModal) : "";
   if (readNo === null) return; // انقفلت النافذة وهو ينتظر
+  if (isAdmin && !hadNo && $("attInvNo").classList.contains("ai-check")) { // وصل وهو ينتظر وما شافه
+    alert("رقم الفاتورة انقرأ بس مو مؤكد. طابقه مع الصورة ثم احفظ."); $("attInvNo").scrollIntoView({ block: "center" }); return;
+  }
   if (!confirmIfDuplicate(date, amount, null)) return;
 
   if (window.GHGuard && !GHGuard.canWrite()) return;
@@ -3347,9 +3355,10 @@ async function autofillFromQR(p, src) {
   dropAutofilled(["attInvNo"]);
   clearAutofill();
   // رقم الفاتورة مو موجود داخل الباركود: نقرأه من الصورة بالخلفية لو فيها ضريبة
-  invJob = qr.vatAmt > 0 && src ? startInvJob(p, src, qr, no => {
+  invJob = qr.vatAmt > 0 && src ? startInvJob(p, src, qr, (no, sure) => {
     if (!isAdmin || p !== pendingQR || $("attInvNo").value.trim()) return;
-    $("attInvNo").value = no; $("attInvNo").classList.add("autofill");
+    $("attInvNo").value = no; $("attInvNo").classList.add(sure ? "autofill" : "ai-check");
+    if (!sure) $("qrStatus").innerHTML += "<br><small>⚠️ رقم الفاتورة (الأصفر) مو مؤكد، طابقه مع الصورة</small>";
   }) : null;
   const d = qrDate(qr.time);
   if (d) { $("attDate").value = d; $("attDate").classList.add("autofill"); }
@@ -3438,15 +3447,17 @@ async function rotateImage(blob, deg) {
     return await canvasToBlob(cv, "image/jpeg", 0.88);
   } finally { URL.revokeObjectURL(url); }
 }
+// صور القراءة: صفحات PDF كل وحدة لحالها، أو الصورة نفسها
+const aiImages = (src, w = 1600, q = 0.85) => Promise.all((src.pages || [src]).map(b => compressImage(b, w, q)));
 async function aiReadInvoice(src) {
-  const img = await compressImage(src, 1600, 0.85); // أوضح من النسخة المحفوظة عشان الأرقام الصغيرة
+  const img = await aiImages(src); // أوضح من النسخة المحفوظة عشان الأرقام الصغيرة
   const models = await loadAI();
   let first = null, err = null;
   try { first = { ...await aiAsk(models.fast, img), weak: true }; }
   catch (e) { console.warn("AI fast", e); err = e; }
   if (first && !first.handwritten && (first.date || first.date_no_year) && first.total > 0) return first;
   const deg = Number(first && first.rotate_cw);
-  const upright = [90, 180, 270].includes(deg) ? await rotateImage(img, deg) : img;
+  const upright = [90, 180, 270].includes(deg) ? await Promise.all(img.map(b => rotateImage(b, deg))) : img;
   try { return await aiAskStrong(models.strong, upright); }
   catch (e) { console.warn("AI strong", e); if (first) return first; throw err || e; }
 }
@@ -3473,10 +3484,10 @@ function aiAskStrong(models, img) {
   });
 }
 async function aiAsk(m, img) {
-  const data = (await blobToDataURL(img)).split(",")[1]; // بدون رأس الملف
+  const datas = await Promise.all(img.map(async b => (await blobToDataURL(b)).split(",")[1])); // بدون رأس الملف
   const r = await m.api.generateContent([
-    { text: AI_PROMPT + "\nToday is " + localDate() + "; the document is normally from the last few months." },
-    { inlineData: { mimeType: "image/jpeg", data } }]);
+    { text: AI_PROMPT + "\nToday is " + localDate() + "; the document is normally from the last few months." + (datas.length > 1 ? " The images are the pages of one document, in order." : "") },
+    ...datas.map(data => ({ inlineData: { mimeType: "image/jpeg", data } }))]);
   return JSON.parse(r.response.text());
 }
 // يرجّع القيم بعد الفحص: { القيمة، ok = خضراء، وإلا صفراء تحتاج مراجعة }
@@ -3525,23 +3536,44 @@ function checkAI(o) {
   if (o.handwritten) Object.values(out).forEach(f => { if (f && f.v !== undefined) f.ok = false; });
   return out;
 }
-// رقم الفاتورة فقط: بالنموذج الخفيف، ويرجّع فاضي لو مو متأكد أو صار أي خطأ
-async function readInvNo(src, qr) {
-  try {
-    if (!aiAllowed()) return "";
-    const img = await compressImage(src, 1600, 0.85);
-    const o = await aiAsk((await loadAI()).fast, img), n = checkAI(o).invNo;
-    if (!n || !n.ok) return "";
-    const digits = toLatinDigits(n.v).replace(/\D/g, "");
-    if (!digits || digits === OWN_VAT || (qr && digits === qr.vatNo)) return "";
-    // الإجمالي يخالف الباركود: ممكن قرأ ورقة ثانية في نفس الصورة
-    if (qr && qr.total > 0 && o.total > 0 && Math.abs(qr.total - o.total) > 1) return "";
-    return n.v;
-  } catch (e) { console.warn("AI invoice no", e); return ""; }
+/* القراءة الثانية لفواتير الضريبة: الذكاء الاصطناعي أحياناً يفوّت رقم، فما نعتمد رقم الفاتورة إلا لو تطابقت القراءتين */
+const aiSecondRead = async src => aiAsk((await loadAI()).fast, await aiImages(src, 2000, 0.9));
+const goodVat = v => { const d = toLatinDigits(String(v ?? "")).replace(/\D/g, "").slice(0, 15); return /^3\d{13}3$/.test(d) && d !== OWN_VAT ? d : ""; };
+const noKey = v => toLatinDigits(String(v ?? "")).toUpperCase().replace(/[^\p{L}\p{N}]/gu, "");
+function mergeReads(a, b) {
+  const o = { ...a }, un = new Set([...(Array.isArray(a.unsure) ? a.unsure : [])]);
+  const bun = new Set(b && Array.isArray(b.unsure) ? b.unsure : []);
+  const va = goodVat(a.seller_vat), vb = goodVat(b && b.seller_vat);
+  if (!va && vb) { o.seller_vat = vb; un.delete("seller_vat"); if (bun.has("seller_vat")) un.add("seller_vat"); }
+  else if (va && vb && va !== vb) un.add("seller_vat");
+  const na = noKey(a.invoice_no), nb = noKey(b && b.invoice_no);
+  if (!na && nb) o.invoice_no = b.invoice_no;
+  if (!na || na !== nb || bun.has("invoice_no")) un.add("invoice_no");
+  o.unsure = [...un];
+  return o;
 }
+// رقم الفاتورة فقط (الباركود انقرأ): قراءتين مع بعض. يرجّع { no, sure }
+async function readInvNo(src, qr) {
+  const none = { no: "", sure: false };
+  try {
+    if (!aiAllowed()) return none;
+    const models = await loadAI();
+    const res = await Promise.allSettled([aiImages(src).then(i => aiAsk(models.fast, i)), aiSecondRead(src)]);
+    // الإجمالي يخالف الباركود: ممكن قرأ ورقة ثانية في نفس الصورة
+    const got = res.filter(x => x.status === "fulfilled").map(x => x.value)
+      .filter(o => !(qr && qr.total > 0 && o.total > 0 && Math.abs(qr.total - o.total) > 1));
+    if (!got.length) return none;
+    const n = checkAI(mergeReads(got[0], got[1] || null)).invNo;
+    if (!n) return none;
+    const digits = toLatinDigits(n.v).replace(/\D/g, "");
+    if (!digits || digits === OWN_VAT || (qr && digits === qr.vatNo)) return none;
+    return { no: n.v, sure: n.ok };
+  } catch (e) { console.warn("AI invoice no", e); return none; }
+}
+// job.no = الرقم المؤكد فقط
 function startInvJob(p, src, qr, onRead) {
   const job = { p, done: false, no: "" };
-  job.wait = readInvNo(src, qr).then(no => { job.no = no; job.done = true; if (no && onRead) onRead(no); });
+  job.wait = readInvNo(src, qr).then(r => { job.no = r.sure ? r.no : ""; job.done = true; if (r.no && onRead) onRead(r.no, r.sure); });
   return job;
 }
 // وقت الحفظ: ينتظر القراءة 12 ثانية بالكثير. يرجّع null لو انقفلت النافذة
@@ -3560,7 +3592,16 @@ async function autofillFromAI(p, src) {
   dropAutofilled(AUTO_IDS);
   setQrStatus("wait", "🤖 الباركود ما انقرأ، جاري قراءة الصورة بالذكاء الاصطناعي...");
   let r;
-  try { r = checkAI(await aiReadInvoice(src)); }
+  try {
+    let o = await aiReadInvoice(src);
+    if (o.vat_amount > 0 && (!o.handwritten || !goodVat(o.seller_vat)) && p === pendingQR) {
+      setQrStatus("wait", "🔎 يتأكد من الرقم الضريبي ورقم الفاتورة...");
+      let b = null;
+      try { b = await aiSecondRead(src); } catch (e) { console.warn("AI second", e); }
+      o = mergeReads(o, b);
+    }
+    r = checkAI(o);
+  }
   catch (e) {
     console.error("AI", e);
     if (p !== pendingQR) return;
