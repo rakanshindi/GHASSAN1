@@ -3407,9 +3407,9 @@ function loadAI() {
       responseSchema: { type: "object", properties: {
         rotate_cw: { type: "integer" }, doc_type: { type: "string", format: "enum", enum: ["invoice", "voucher", "other"] }, handwritten: { type: "boolean" },
         amount_in_words: num, items: { type: "array", items: { type: "string" } }, more_items: { type: "boolean" }, paid_to: str, paid_for: str,
-        date: str, date_no_year: str, year_text: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, invoice_no: str,
+        date: str, date_no_year: str, year_text: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, vat_numbers: { type: "array", items: { type: "string" } }, invoice_no: str,
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
-      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "year_text", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
+      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "year_text", "total", "vat_amount", "seller_name", "seller_vat", "vat_numbers", "invoice_no", "unsure"] }
     };
     const make = c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
       generationConfig: c.think ? { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } : generationConfig }, { timeout: c.timeout }) });
@@ -3432,8 +3432,9 @@ const AI_PROMPT = `Read this Saudi invoice, receipt or payment voucher photo (Ar
 - total: final amount payable including VAT, in SAR, read from the digits. Not the cash tendered or the change.
 - vat_amount: the VAT amount printed on the invoice. Use 0 only if the invoice shows zero VAT; use null if VAT is not mentioned.
 - seller_name: the business that issued the invoice, as written. It is never the customer.
-- seller_vat: the seller's 15-digit VAT registration number, digits only. ${OWN_VAT} belongs to the customer; never return it.
+- seller_vat: the seller's 15-digit VAT registration number (الرقم الضريبي), digits only. It may be printed anywhere, such as among the order details, or repeated as a "tel:" link; a VAT number not labelled as the customer's is the seller's. ${OWN_VAT} belongs to the customer; never return it.
 - invoice_no: the invoice number, exactly as printed. Not the commercial registration, phone, or VAT number.
+- vat_numbers: every 15-digit number visible anywhere in the image that starts with 3 and ends with 3, digits only, each once, whoever it belongs to.
 - unsure: names of the fields above that are blurry, handwritten, or that you are not certain about.`;
 // يلف الصورة مع عقارب الساعة
 async function rotateImage(blob, deg) {
@@ -3546,6 +3547,10 @@ function mergeReads(a, b) {
   const va = goodVat(a.seller_vat), vb = goodVat(b && b.seller_vat);
   if (!va && vb) { o.seller_vat = vb; un.delete("seller_vat"); if (bun.has("seller_vat")) un.add("seller_vat"); }
   else if (va && vb && va !== vb) un.add("seller_vat");
+  else if (!va && !vb) { // ما عرف لمين الرقم: لو ما فيه إلا رقم ضريبي واحد في الورقة (غير رقمنا) نحطه بالأصفر
+    const all = [...new Set([a, b].flatMap(x => x && Array.isArray(x.vat_numbers) ? x.vat_numbers : []).map(goodVat).filter(Boolean))];
+    if (all.length === 1) { o.seller_vat = all[0]; un.add("seller_vat"); }
+  }
   const na = noKey(a.invoice_no), nb = noKey(b && b.invoice_no);
   if (!na && nb) o.invoice_no = b.invoice_no;
   if (!na || na !== nb || bun.has("invoice_no")) un.add("invoice_no");
