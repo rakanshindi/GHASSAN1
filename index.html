@@ -411,6 +411,8 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   .close-btn{width:40px;height:40px;min-height:40px;flex:none}
   .modal-footer,.img-viewer > div:last-child{position:sticky;bottom:0;z-index:5;margin:auto -14px 0 !important;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#fffdf7;border-top:1px solid var(--line)}
   .modal-footer .btn{min-height:46px}
+  /* وقت الكتابة: أزرار الحفظ تنزل آخر النافذة عشان تتوسع مساحة الكتابة */
+  html.kb .modal-footer{position:static}
   #empList,#projList{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .img-viewer img{align-self:center;margin-bottom:10px}
   #fileReadyModal{align-items:center;padding:16px}
@@ -1058,7 +1060,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
     if (sh) H.style.setProperty("--headh", Math.max(0, sh.offsetHeight - h) + "px");
   }
   // لما تفتح لوحة المفاتيح تصغر النافذة على الجزء الظاهر
-  var wasOpen = false;
+  var fullW = 0, fullH = 0, lastH = 0;
   function keyboard() {
     if (!vv) return;
     var open = Math.abs(vv.scale - 1) < 0.02 && window.innerHeight - vv.height > 100;
@@ -1066,12 +1068,48 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       H.style.setProperty("--vvt", vv.offsetTop / z + "px");
       H.style.setProperty("--vvh", vv.height / z + "px");
     } else { H.style.removeProperty("--vvt"); H.style.removeProperty("--vvh"); }
-    if (open && !wasOpen) setTimeout(showField, 80);
-    wasOpen = open;
+    // أندرويد يصغر الصفحة نفسها، فنقارن بأكبر ارتفاع شفناه بنفس العرض
+    if (window.innerWidth !== fullW) { fullW = window.innerWidth; fullH = 0; }
+    fullH = Math.max(fullH, window.innerHeight);
+    var kb = Math.abs(vv.scale - 1) < 0.02 && fullH - vv.height > 100 && !!typing();
+    H.classList.toggle("kb", kb);
+    if (kb && Math.abs(vv.height - lastH) > 1) followField();
+    lastH = kb ? vv.height : 0;
   }
+  // خانة الكتابة المفتوحة داخل نافذة
+  function typing() {
+    var a = document.activeElement;
+    return a && a.closest && a.closest(".modal") && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(radio|checkbox|file|button|date)$/.test(a.type) ? a : null;
+  }
+  // ينزل للخانة، ويعيد المحاولة لين يكمل فتح الكيبورد. يوقف لو المستخدم سحب بيده
+  var tries = [];
+  function stopFollow() { tries.forEach(clearTimeout); tries = []; }
+  function followField() { stopFollow(); tries = [60, 200, 400, 700].map(function (t) { return setTimeout(showField, t); }); }
+  function grow(t) { // خانة الملاحظة تكبر مع الكتابة
+    if (!t.offsetHeight) return;
+    t.style.height = "auto";
+    t.style.height = Math.min(170, t.scrollHeight + t.offsetHeight - t.clientHeight) + "px";
+  }
+  document.addEventListener("focusin", function (e) {
+    if (!typing()) return;
+    if (e.target.tagName === "TEXTAREA") grow(e.target);
+    keyboard(); followField();
+  });
+  document.addEventListener("focusout", function () { stopFollow(); setTimeout(keyboard, 60); });
+  document.addEventListener("input", function (e) {
+    if (e.target.tagName !== "TEXTAREA" || e.target !== typing()) return;
+    grow(e.target); showField();
+  });
+  document.addEventListener("touchmove", stopFollow, { passive: true });
   function showField() {
     var a = document.activeElement;
-    if (a && a.closest && a.closest(".modal") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.scrollIntoView({ block: "nearest" });
+    if (a && a.closest && a.closest(".modal") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+      if (!H.classList.contains("kb")) { a.scrollIntoView({ block: "nearest" }); return; }
+      var m = a.closest(".modal"), hd = m.querySelector(".modal-header"), M = m.getBoundingClientRect(), r = a.getBoundingClientRect();
+      var k = M.height / m.offsetHeight || 1, up = (hd ? hd.getBoundingClientRect().bottom : M.top) + 30 * k, down = M.bottom - 14 * k;
+      if (r.top < up || r.height > down - up) m.scrollTop += (r.top - up) / k;
+      else if (r.bottom > down) m.scrollTop += (r.bottom - down) / k;
+    }
   }
   function modalChanged() {
     H.classList.toggle("m-open", modals.some(function (m) { return m.classList.contains("open"); }));
@@ -1084,7 +1122,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
   var mo = new MutationObserver(function (list) {
     modalChanged();
     list.forEach(function (x) { // كل نافذة تفتح من أولها
-      if (x.target.classList.contains("open") && !/(^| )open( |$)/.test(x.oldValue || "")) { var b = x.target.querySelector(".modal"); if (b) b.scrollTop = 0; }
+      if (x.target.classList.contains("open") && !/(^| )open( |$)/.test(x.oldValue || "")) { var b = x.target.querySelector(".modal"); if (b) { b.scrollTop = 0; b.querySelectorAll("textarea").forEach(function (t) { t.style.height = ""; }); } }
     });
   });
   modals.forEach(function (m) { mo.observe(m, { attributes: true, attributeFilter: ["class"], attributeOldValue: true }); });
@@ -3346,9 +3384,9 @@ function loadAI() {
       responseSchema: { type: "object", properties: {
         rotate_cw: { type: "integer" }, doc_type: { type: "string", format: "enum", enum: ["invoice", "voucher", "other"] }, handwritten: { type: "boolean" },
         amount_in_words: num, items: { type: "array", items: { type: "string" } }, more_items: { type: "boolean" }, paid_to: str, paid_for: str,
-        date: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, invoice_no: str,
+        date: str, date_no_year: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, invoice_no: str,
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
-      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
+      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
     };
     const make = c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
       generationConfig: c.think ? { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } : generationConfig }, { timeout: c.timeout }) });
@@ -3365,7 +3403,8 @@ const AI_PROMPT = `Read this Saudi invoice, receipt or payment voucher photo (Ar
 - more_items: true if more than 3 different items were bought.
 - paid_to, paid_for: for a voucher only, who received the money (اصرفوا إلى السيد) and what for (وذلك مقابل), as written. Leave out words you cannot read. Never a phone number.
 - Handwritten Arabic digits: ٠ is a small dot, ٥ is a closed circle, ٢ and ٣ differ by one tooth, ٦ and ٩ face opposite ways. The date may be written outside its printed box, with a 2-digit year.
-- date: issue date in the Gregorian calendar as YYYY-MM-DD. Numeric dates in Saudi Arabia are normally day/month/year. If only a Hijri date is shown, use null.
+- date: issue date in the Gregorian calendar as YYYY-MM-DD. Numeric dates in Saudi Arabia are normally day/month/year. If only a Hijri date is shown, use null. If the year is left blank (such as only the pre-printed "٢٠ م" with nothing added), use null.
+- date_no_year: only when the Gregorian day and month are clearly written but the year is left blank: the date as MM-DD. Otherwise null, also when the day or the month is unclear.
 - total: final amount payable including VAT, in SAR, read from the digits. Not the cash tendered or the change.
 - vat_amount: the VAT amount printed on the invoice. Use 0 only if the invoice shows zero VAT; use null if VAT is not mentioned.
 - seller_name: the business that issued the invoice, as written. It is never the customer.
@@ -3437,6 +3476,13 @@ function checkAI(o) {
     const sane = d <= localDate() && age < 370;
     if (sane || !o.handwritten) out.date = { v: d, ok: !un.has("date") && sane };
   }
+  // السنة مو مكتوبة: أقرب سنة ما تخلي التاريخ في المستقبل، وتبقى صفراء للتأكد
+  const md = toLatinDigits(text(o.date_no_year));
+  if (!out.date && /^\d{2}-\d{2}$/.test(md)) {
+    const now = localDate(), y = Number(now.slice(0, 4)), v = (md <= now.slice(5) ? y : y - 1) + "-" + md;
+    const z = new Date(v + "T00:00:00Z");
+    if (!isNaN(z) && z.toISOString().slice(0, 10) === v) { out.date = { v, ok: false }; out.noYear = true; }
+  }
   const total = r2(o.total), vat = o.vat_amount == null ? null : r2(o.vat_amount);
   const vatFits = vat > 0 && Math.abs(vat - vatPart(total)) <= 0.05;
   const words = r2(o.amount_in_words);
@@ -3455,7 +3501,7 @@ function checkAI(o) {
   const note = (voucher ? [text(o.paid_to), what] : [what, text(o.seller_name)]).filter(Boolean).join(" - ").slice(0, 300);
   if (note) out.note = { v: note, ok: !voucher && !un.has("seller_name") };
   // خط يد والقراءة من النموذج الخفيف: ممكن يخترع، فما نكتب المبلغ والتاريخ والملاحظة
-  if (o.handwritten && o.weak) { delete out.total; delete out.date; delete out.note; delete out.clash; out.weakHand = true; }
+  if (o.handwritten && o.weak) { delete out.total; delete out.date; delete out.note; delete out.clash; delete out.noYear; out.weakHand = true; }
   if (o.handwritten) Object.values(out).forEach(f => { if (f && f.v !== undefined) f.ok = false; });
   return out;
 }
@@ -3496,7 +3542,8 @@ async function autofillFromAI(p, src) {
   put("attNote", r.note);
   put("attInvNo", r.invNo);
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
-  setQrStatus(review || r.clash || r.weakHand ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
+  const noYear = r.noYear && $("attDate").value === r.date.v, noDate = !r.weakHand && !$("attDate").value;
+  setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (noYear ? "السنة مو مكتوبة في السند، تأكد من التاريخ. " : "") + (noDate ? "التاريخ ناقص أو مو واضح، اكتبه بيدك. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
 }
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
