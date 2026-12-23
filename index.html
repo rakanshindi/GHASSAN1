@@ -96,6 +96,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .autofill{background:#e8f6ee !important;border-color:#15803d !important}
 .seller-box{margin-top:-4px}.seller-box .row2{margin-bottom:0}
 .vat-radio.autofill{border-radius:10px;padding:2px}
+.read-wait{position:fixed;inset:0;z-index:100000;background:rgba(40,30,8,.6);display:none;align-items:center;justify-content:center;padding:20px}
+.read-wait.open{display:flex}
+.read-wait .box{background:#fffdf7;border-top:5px solid #b8860b;border-radius:18px;padding:24px 22px;width:100%;max-width:320px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.read-wait .spin{width:46px;height:46px;margin:0 auto 14px;border:5px solid #eadfbf;border-top-color:#b8860b;border-radius:50%;animation:readspin 1s linear infinite}
+.read-wait b{display:block;font-size:17px;color:#3d2f0c}
+.read-wait p{margin:6px 0 0;font-size:13px;color:#6b5a2e;line-height:1.7}
+.read-wait button{margin-top:14px}
+@keyframes readspin{to{transform:rotate(360deg)}}
 .ai-check{background:#fff8d6 !important;border-color:#d9a400 !important}
 .vat-radio.ai-check{border-radius:10px;padding:2px}
 .qr-status{margin-top:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:700}
@@ -690,6 +698,16 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       <button class="btn green" id="saveAttachmentBtn" style="flex:1">حفظ المرفق</button>
       <button class="btn secondary" id="cancelAddBtn">إلغاء</button>
     </div>
+  </div>
+</div>
+
+<!-- نافذة الانتظار وقت قراءة صورة الفاتورة -->
+<div class="read-wait" id="readWait" role="alertdialog" aria-live="assertive">
+  <div class="box">
+    <div class="spin"></div>
+    <b>انتظر، جاري قراءة الفاتورة</b>
+    <p id="readWaitMsg"></p>
+    <button type="button" class="btn secondary sm" id="readSkipBtn" style="display:none">تخطي وأعبّي بيدي</button>
   </div>
 </div>
 
@@ -2544,10 +2562,34 @@ async function compressToFit(file) {
   return compressImage(file, 600, 0.35);
 }
 
+// نافذة «انتظر» لين تخلص القراءة، وبعد 10 ثواني يظهر زر التخطي
+let readSeq = 0, readSkipTimer = null;
+function openReadWait() {
+  readSeq++;
+  if (document.activeElement) document.activeElement.blur();
+  addModal.inert = true;
+  $("readWaitMsg").textContent = "";
+  $("readSkipBtn").style.display = "none";
+  $("readWait").classList.add("open");
+  clearTimeout(readSkipTimer);
+  readSkipTimer = setTimeout(() => { $("readSkipBtn").style.display = ""; }, 10000);
+  return readSeq;
+}
+function closeReadWait() {
+  clearTimeout(readSkipTimer);
+  $("readWait").classList.remove("open");
+  addModal.inert = false;
+}
+$("readSkipBtn").onclick = () => {
+  readSeq++; pendingQR = null; // أي نتيجة توصل بعدها تنهمل
+  closeReadWait();
+  setQrStatus("no", "✍️ تخطيت القراءة. عبّ البيانات يدوي ثم احفظ.");
+};
 async function onFileChosen() {
   const file = this.files[0];
   this.value = "";
   if (!file) return;
+  const seq = openReadWait();
   try {
     let src = file;
     if (isPdfFile(file)) {
@@ -2555,16 +2597,18 @@ async function onFileChosen() {
       let r;
       try { r = await pdfToImage(file); }
       catch (e) {
+        if (seq !== readSeq) return;
         setQrStatus(null);
+        closeReadWait();
         alert(e && e.name === "PasswordException" ? "ملف PDF محمي بكلمة مرور، ما أقدر أفتحه." : "تعذر فتح ملف PDF. تأكد من الإنترنت وحاول مرة ثانية.");
         return;
       }
       src = r.blob;
-      pendingQR = Promise.resolve(r.qr);
+      if (seq === readSeq) pendingQR = Promise.resolve(r.qr);
     } else {
       pendingQR = readQRFromFile(file);
     }
-    autofillFromQR(pendingQR, src);
+    const reading = seq === readSeq ? autofillFromQR(pendingQR, src) : null;
     const blob = await compressToFit(src);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     selectedBlob = blob;
@@ -2572,7 +2616,9 @@ async function onFileChosen() {
     $("previewImg").src = previewUrl;
     $("photoActions").style.display = "none";
     $("previewBox").style.display = "block";
-  } catch (e) { alert("تعذر قراءة الملف، حاول مرة أخرى."); }
+    await reading;
+  } catch (e) { if (seq === readSeq) closeReadWait(); alert("تعذر قراءة الملف، حاول مرة أخرى."); }
+  finally { if (seq === readSeq) closeReadWait(); }
 }
 fileCamera.onchange = onFileChosen;
 fileGallery.onchange = onFileChosen;
@@ -3242,6 +3288,7 @@ function setQrStatus(kind, html) {
   const el = $("qrStatus");
   if (!kind) { el.style.display = "none"; el.innerHTML = ""; return; }
   el.className = "qr-status " + kind; el.innerHTML = html; el.style.display = "block";
+  if (kind === "wait") $("readWaitMsg").textContent = el.textContent;
 }
 // تعبئة نافذة الإرفاق من باركود الفاتورة (المشروع يبقى للمستخدم)
 async function autofillFromQR(p, src) {
@@ -3414,7 +3461,7 @@ function checkAI(o) {
 }
 async function autofillFromAI(p, src) {
   dropAutofilled(AUTO_IDS);
-  setQrStatus("wait", "🤖 الباركود ما انقرأ، جاري قراءة الصورة بالذكاء الاصطناعي...<br><small>تقدر تعبّي بيدك وما تنتظر</small>");
+  setQrStatus("wait", "🤖 الباركود ما انقرأ، جاري قراءة الصورة بالذكاء الاصطناعي...");
   let r;
   try { r = checkAI(await aiReadInvoice(src)); }
   catch (e) {
