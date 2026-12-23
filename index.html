@@ -2500,7 +2500,7 @@ function resetAddForm() {
   $("attAmount").value = "";
   setVatRadios("att", "");
   setSeller("att", "", "");
-  $("attInvNo").value = ""; $("attInvNoField").style.display = aiAllowed() ? "" : "none";
+  $("attInvNo").value = ""; $("attInvNoField").style.display = aiAllowed() && isAdmin ? "" : "none";
   renderSplit("add");
   $("attNote").value = "";
   fillReqSelect("att", "");
@@ -2818,7 +2818,7 @@ $("saveAttachmentBtn").onclick = async function() {
       rec.ocr = { key: String(imageUrl.length), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual" };
     } else if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
     // رقم الفاتورة (المدير فقط): نفس مكان الحفظ اللي يستخدمه «رفع الأرقام»
-    const invNo = aiAllowed() && vatChoice === "yes" ? $("attInvNo").value.trim() : "";
+    const invNo = aiAllowed() && isAdmin && vatChoice === "yes" ? $("attInvNo").value.trim() : "";
     if (invNo && rec.ocr) { rec.ocr.invNo = invNo; rec.ocr.invKey = rec.ocr.key; }
     // الطريقة السريعة: الصورة الكاملة في invoice_images ومعها مصغرة خفيفة في الفاتورة
     let savedFast = false;
@@ -3358,8 +3358,8 @@ AUTO_IDS.forEach(id => $(id).addEventListener("input", () => $(id).classList.rem
 document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListener("change", () => document.querySelector("#addModal .vat-radio").classList.remove("autofill", "ai-check")));
 
 /* ---------- قراءة صورة الفاتورة بالذكاء الاصطناعي (Gemini المجاني) ----------
-   تشتغل فقط لو الباركود ما انقرأ، وللمدير (دخول الإيميل) فقط كتجربة.
-   لإيقافها كلياً: خل AI_SITE_KEY فاضي. لفتحها للموظفين: شيل شرط isAdmin && !empCode. */
+   تشتغل فقط لو الباركود ما انقرأ، وللجميع: المدراء والموظفين (رقم الفاتورة يظهر للمدراء فقط).
+   لإيقافها كلياً: خل AI_SITE_KEY فاضي. */
 const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
 // الخفيف (حده اليومي كبير وسريع) يقرأ أول، ويكفي للمطبوع. الأقوى لخط اليد أو القراءة الناقصة فقط (حدها اليومي قليل)
@@ -3368,7 +3368,7 @@ const AI_STRONG = [
   { model: "gemini-4-hydrogen", think: "LOW", timeout: 30000 },
   { model: "gemini-3.6-flash", think: "LOW", timeout: 30000 }
 ];
-function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
+function aiAllowed() { return !!AI_SITE_KEY && !!auth.currentUser; }
 let aiReady = null;
 const aiSkip = {}; // نموذج خلص حده أو تأخر: نتخطاه كم دقيقة عشان ما ينتظر المستخدم كل مرة
 // يتحمّل وقت الحاجة فقط، وبتطبيق Firebase منفصل عشان ما يأثر على الدخول والفواتير
@@ -3540,7 +3540,7 @@ async function autofillFromAI(p, src) {
   put("attSellerVat", r.vatNo);
   put("attSellerName", r.seller);
   put("attNote", r.note);
-  put("attInvNo", r.invNo);
+  if (isAdmin) put("attInvNo", r.invNo); // رقم الفاتورة للمدراء فقط
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
   const noYear = r.noYear && $("attDate").value === r.date.v, noDate = !r.weakHand && !$("attDate").value;
   setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (noYear ? "السنة مو مكتوبة في السند، تأكد من التاريخ. " : "") + (noDate ? "التاريخ ناقص أو مو واضح، اكتبه بيدك. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
