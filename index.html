@@ -3277,15 +3277,14 @@ document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListene
    لإيقافها كلياً: خل AI_SITE_KEY فاضي. لفتحها للموظفين: شيل شرط isAdmin && !empCode. */
 const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-// بالترتيب: الأدق في خط اليد أول (حدها اليومي قليل)، ثم الخفيف (حده كبير). weak = ما نثق فيه بخط اليد
-const AI_MODELS = [
-  { model: "gemini-4-hydrogen", think: "LOW", timeout: 25000 },
-  { model: "gemini-3.6-flash", think: "LOW", timeout: 25000 },
-  { model: "gemini-3.5-flash-lite", think: "HIGH", timeout: 40000, weak: true }
+// الخفيف (حده اليومي كبير وسريع) يقرأ أول، ويكفي للمطبوع. الأقوى لخط اليد أو القراءة الناقصة فقط (حدها اليومي قليل)
+const AI_FAST = { model: "gemini-3.5-flash-lite", timeout: 30000 };
+const AI_STRONG = [
+  { model: "gemini-4-hydrogen", think: "LOW", timeout: 30000 },
+  { model: "gemini-3.6-flash", think: "LOW", timeout: 30000 }
 ];
-function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
 let aiReady = null;
-const aiSkip = {}; // نموذج خلص حده أو تأخر: نتخطاه نص ساعة عشان ما ينتظر المستخدم كل مرة
+const aiSkip = {}; // نموذج خلص حده أو تأخر: نتخطاه كم دقيقة عشان ما ينتظر المستخدم كل مرة
 // يتحمّل وقت الحاجة فقط، وبتطبيق Firebase منفصل عشان ما يأثر على الدخول والفواتير
 function loadAI() {
   if (!aiReady) aiReady = (async () => {
@@ -3303,8 +3302,9 @@ function loadAI() {
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
       }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
     };
-    return AI_MODELS.map(c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
-      generationConfig: { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } }, { timeout: c.timeout }) }));
+    const make = c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
+      generationConfig: c.think ? { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } : generationConfig }, { timeout: c.timeout }) });
+    return { fast: make(AI_FAST), strong: AI_STRONG.map(make) };
   })().catch(e => { aiReady = null; throw e; });
   return aiReady;
 }
@@ -3338,25 +3338,44 @@ async function rotateImage(blob, deg) {
 }
 async function aiReadInvoice(src) {
   const img = await compressImage(src, 1600, 0.85); // أوضح من النسخة المحفوظة عشان الأرقام الصغيرة
-  const first = await aiAsk(img);
-  const deg = Number(first.rotate_cw);
-  // مقلوبة وفيها نقص أو خط يد مو متطابق: نلفها ونقراها مرة ثانية
-  const full = first.date && first.total > 0 && (!first.handwritten || (first.amount_in_words === first.total && first.paid_for));
-  if (![90, 180, 270].includes(deg) || full) return first;
-  try { return await aiAsk(await rotateImage(img, deg)); }
-  catch (e) { console.warn("AI rotate", e); return first; }
-}
-async function aiAsk(img) {
-  const data = (await blobToDataURL(img)).split(",")[1];
   const models = await loadAI();
-  const parts = [{ text: AI_PROMPT + "\nToday is " + localDate() + "; the document is normally from the last few months." }, { inlineData: { mimeType: "image/jpeg", data } }];
-  let err = null;
-  const ready = models.filter(m => !(Date.now() < aiSkip[m.model]));
-  for (const m of ready.length ? ready : models) {
-    try { return { ...JSON.parse((await m.api.generateContent(parts)).response.text()), weak: !!m.weak }; }
-    catch (e) { console.warn("AI read", m.model, e); err = e; if (!m.weak) aiSkip[m.model] = Date.now() + 30 * 60000; }
-  }
-  throw err;
+  let first = null, err = null;
+  try { first = { ...await aiAsk(models.fast, img), weak: true }; }
+  catch (e) { console.warn("AI fast", e); err = e; }
+  if (first && !first.handwritten && first.date && first.total > 0) return first;
+  const deg = Number(first && first.rotate_cw);
+  const upright = [90, 180, 270].includes(deg) ? await rotateImage(img, deg) : img;
+  try { return await aiAskStrong(models.strong, upright); }
+  catch (e) { console.warn("AI strong", e); if (first) return first; throw err || e; }
+}
+// يبدأ بالأول، ولو تأخر 10 ثواني أو فشل يشغّل الثاني معه، ونأخذ أول رد يوصل
+function aiAskStrong(models, img) {
+  const list = models.filter(m => !(Date.now() < aiSkip[m.model]));
+  return new Promise((res, rej) => {
+    if (!list.length) return rej(new Error("strong models unavailable"));
+    let next = 0, open = 0, done = false, timer = null;
+    const start = () => {
+      clearTimeout(timer);
+      if (done || next >= list.length) return;
+      const m = list[next++]; open++;
+      if (next < list.length) timer = setTimeout(start, 10000);
+      aiAsk(m, img).then(o => { done = true; clearTimeout(timer); res(o); }, e => {
+        console.warn("AI read", m.model, e);
+        const st = e && e.customErrorData && e.customErrorData.status;
+        aiSkip[m.model] = Date.now() + (st === 429 ? 10 : 3) * 60000;
+        open--;
+        if (next < list.length) start(); else if (!open && !done) rej(e);
+      });
+    };
+    start();
+  });
+}
+async function aiAsk(m, img) {
+  const data = (await blobToDataURL(img)).split(",")[1]; // بدون رأس الملف
+  const r = await m.api.generateContent([
+    { text: AI_PROMPT + "\nToday is " + localDate() + "; the document is normally from the last few months." },
+    { inlineData: { mimeType: "image/jpeg", data } }]);
+  return JSON.parse(r.response.text());
 }
 // يرجّع القيم بعد الفحص: { القيمة، ok = خضراء، وإلا صفراء تحتاج مراجعة }
 function checkAI(o) {
