@@ -3277,9 +3277,15 @@ document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListene
    لإيقافها كلياً: خل AI_SITE_KEY فاضي. لفتحها للموظفين: شيل شرط isAdmin && !empCode. */
 const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const AI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]; // الأقوى أول، ثم الخفيف إذا خلص حده اليومي
+// بالترتيب: الأدق في خط اليد أول (حدها اليومي قليل)، ثم الخفيف (حده كبير). weak = ما نثق فيه بخط اليد
+const AI_MODELS = [
+  { model: "gemini-4-hydrogen", think: "LOW", timeout: 25000 },
+  { model: "gemini-3.6-flash", think: "LOW", timeout: 25000 },
+  { model: "gemini-3.5-flash-lite", think: "HIGH", timeout: 40000, weak: true }
+];
 function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
-let aiReady = null, aiSkipUntil = 0; // لو الأقوى خلص حده أو تأخر: نتخطاه نص ساعة عشان ما ينتظر المستخدم كل مرة
+let aiReady = null;
+const aiSkip = {}; // نموذج خلص حده أو تأخر: نتخطاه نص ساعة عشان ما ينتظر المستخدم كل مرة
 // يتحمّل وقت الحاجة فقط، وبتطبيق Firebase منفصل عشان ما يأثر على الدخول والفواتير
 function loadAI() {
   if (!aiReady) aiReady = (async () => {
@@ -3297,9 +3303,8 @@ function loadAI() {
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
       }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
     };
-    // الأقوى يعطى 15 ثانية فقط (المجاني يتأخر وقت الزحمة)، وبعدها نحوّل على الخفيف
-    return AI_MODELS.map((model, i) => G.getGenerativeModel(ai, { model,
-      generationConfig: i === 0 ? { ...generationConfig, thinkingConfig: { thinkingLevel: "LOW" } } : generationConfig }, { timeout: i === 0 ? 15000 : 40000 }));
+    return AI_MODELS.map(c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
+      generationConfig: { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } }, { timeout: c.timeout }) }));
   })().catch(e => { aiReady = null; throw e; });
   return aiReady;
 }
@@ -3335,20 +3340,21 @@ async function aiReadInvoice(src) {
   const img = await compressImage(src, 1600, 0.85); // أوضح من النسخة المحفوظة عشان الأرقام الصغيرة
   const first = await aiAsk(img);
   const deg = Number(first.rotate_cw);
-  // مقلوبة وناقصة أو خط يد: نلفها ونقراها مرة ثانية
-  if (![90, 180, 270].includes(deg) || (first.date && first.total > 0 && !first.handwritten)) return first;
+  // مقلوبة وفيها نقص أو خط يد مو متطابق: نلفها ونقراها مرة ثانية
+  const full = first.date && first.total > 0 && (!first.handwritten || (first.amount_in_words === first.total && first.paid_for));
+  if (![90, 180, 270].includes(deg) || full) return first;
   try { return await aiAsk(await rotateImage(img, deg)); }
   catch (e) { console.warn("AI rotate", e); return first; }
 }
 async function aiAsk(img) {
   const data = (await blobToDataURL(img)).split(",")[1];
   const models = await loadAI();
-  const parts = [{ text: AI_PROMPT }, { inlineData: { mimeType: "image/jpeg", data } }];
+  const parts = [{ text: AI_PROMPT + "\nToday is " + localDate() + "; the document is normally from the last few months." }, { inlineData: { mimeType: "image/jpeg", data } }];
   let err = null;
-  for (const [i, m] of models.entries()) {
-    if (i === 0 && Date.now() < aiSkipUntil) continue;
-    try { return JSON.parse((await m.generateContent(parts)).response.text()); }
-    catch (e) { console.warn("AI read", e); err = e; if (i === 0) aiSkipUntil = Date.now() + 30 * 60000; }
+  const ready = models.filter(m => !(Date.now() < aiSkip[m.model]));
+  for (const m of ready.length ? ready : models) {
+    try { return { ...JSON.parse((await m.api.generateContent(parts)).response.text()), weak: !!m.weak }; }
+    catch (e) { console.warn("AI read", m.model, e); err = e; if (!m.weak) aiSkip[m.model] = Date.now() + 30 * 60000; }
   }
   throw err;
 }
@@ -3361,7 +3367,8 @@ function checkAI(o) {
   const t = new Date(d + "T00:00:00Z");
   if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(t) && t.toISOString().slice(0, 10) === d) {
     const age = (Date.now() - t) / 864e5;
-    out.date = { v: d, ok: !un.has("date") && d <= localDate() && age < 370 };
+    const sane = d <= localDate() && age < 370;
+    if (sane || !o.handwritten) out.date = { v: d, ok: !un.has("date") && sane };
   }
   const total = r2(o.total), vat = o.vat_amount == null ? null : r2(o.vat_amount);
   const vatFits = vat > 0 && Math.abs(vat - vatPart(total)) <= 0.05;
@@ -3380,6 +3387,8 @@ function checkAI(o) {
   const what = voucher ? text(o.paid_for) : items.join("، ") + (items.length && o.more_items ? " وغيرها" : "");
   const note = (voucher ? [text(o.paid_to), what] : [what, text(o.seller_name)]).filter(Boolean).join(" - ").slice(0, 300);
   if (note) out.note = { v: note, ok: !voucher && !un.has("seller_name") };
+  // خط يد والقراءة من النموذج الخفيف: ممكن يخترع، فما نكتب المبلغ والتاريخ والملاحظة
+  if (o.handwritten && o.weak) { delete out.total; delete out.date; delete out.note; delete out.clash; out.weakHand = true; }
   if (o.handwritten) Object.values(out).forEach(f => { if (f && f.v !== undefined) f.ok = false; });
   return out;
 }
@@ -3393,7 +3402,7 @@ async function autofillFromAI(p, src) {
     if (p !== pendingQR) return;
     const st = e && e.customErrorData && e.customErrorData.status;
     const why = navigator.onLine === false ? "ما فيه اتصال بالإنترنت."
-      : st === 429 ? "خلص الحد المجاني لقراءة الصور، ويتجدد الساعة 11 الصباح تقريباً."
+      : st === 429 ? "خلص الحد المجاني لقراءة الصور أو الخدمة مزحومة الحين. جرب بعد شوي، والحد يتجدد الساعة 11 الصباح تقريباً."
       : "ما قدر الذكاء الاصطناعي يقرأ الصورة.";
     setQrStatus("no", "⚠️ " + why + " عبّ البيانات يدوي.<br><small dir=\"ltr\">" + escapeHTML(String((e && (e.code || e.name)) || "error") + (st ? " " + st : "")) + "</small>");
     return;
@@ -3420,7 +3429,7 @@ async function autofillFromAI(p, src) {
   put("attNote", r.note);
   put("attInvNo", r.invNo);
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
-  setQrStatus(review || r.clash ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
+  setQrStatus(review || r.clash || r.weakHand ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
 }
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
