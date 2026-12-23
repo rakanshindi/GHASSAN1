@@ -3430,7 +3430,7 @@ async function aiReadInvoice(src) {
   let first = null, err = null;
   try { first = { ...await aiAsk(models.fast, img), weak: true }; }
   catch (e) { console.warn("AI fast", e); err = e; }
-  if (first && !first.handwritten && first.date && first.total > 0) return first;
+  if (first && !first.handwritten && (first.date || first.date_no_year) && first.total > 0) return first;
   const deg = Number(first && first.rotate_cw);
   const upright = [90, 180, 270].includes(deg) ? await rotateImage(img, deg) : img;
   try { return await aiAskStrong(models.strong, upright); }
