@@ -1187,6 +1187,7 @@ let peopleUnsub = null;
 let filterStatus = "all";
 let editMode = "admin";  // admin | resend
 let editBlob = null, editPendingQR = null;
+let invJob = null, editInvJob = null; // قراءة رقم الفاتورة بالخلفية (نافذة الإضافة / نافذة التعديل)
 let apvId = null, apvUndo = false; // apvUndo: المدير يتراجع عن اعتماد فاتورة ويرفضها
 
 const $ = id => document.getElementById(id);
@@ -2784,6 +2785,9 @@ $("saveAttachmentBtn").onclick = async function() {
   const sp = computeSplit("add");
   if (sp.diff !== 0) { alert("مجموع مبالغ التصنيفات لا يساوي مبلغ الفاتورة"); return; }
   const splits = sp.names.map(n => sp.res[n]);
+  // رقم الفاتورة يُقرأ بالخلفية: ننتظره شوي لو ما خلص
+  const readNo = vatChoice === "yes" && invJob && invJob.p === pendingQR ? await waitInvNo(invJob, this, addModal) : "";
+  if (readNo === null) return; // انقفلت النافذة وهو ينتظر
   if (!confirmIfDuplicate(date, amount, null)) return;
 
   if (window.GHGuard && !GHGuard.canWrite()) return;
@@ -2817,8 +2821,8 @@ $("saveAttachmentBtn").onclick = async function() {
       const fromQr = qr && qr.vatNo === sellerInfo.vatNo && qr.seller === sellerInfo.seller;
       rec.ocr = { key: String(imageUrl.length), vatNo: sellerInfo.vatNo, seller: sellerInfo.seller, src: fromQr ? "qr" : "manual" };
     } else if (qr) rec.ocr = { key: String(imageUrl.length), vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
-    // رقم الفاتورة (المدير فقط): نفس مكان الحفظ اللي يستخدمه «رفع الأرقام»
-    const invNo = aiAllowed() && isAdmin && vatChoice === "yes" ? $("attInvNo").value.trim() : "";
+    // رقم الفاتورة: المدير من الخانة، والموظف من القراءة مباشرة بدون ما يشوفه (نفس مكان الحفظ اللي يستخدمه «رفع الأرقام»)
+    const invNo = vatChoice !== "yes" ? "" : isAdmin ? (aiAllowed() ? $("attInvNo").value.trim() : "") : readNo;
     if (invNo && rec.ocr) { rec.ocr.invNo = invNo; rec.ocr.invKey = rec.ocr.key; }
     // الطريقة السريعة: الصورة الكاملة في invoice_images ومعها مصغرة خفيفة في الفاتورة
     let savedFast = false;
@@ -2866,7 +2870,7 @@ function openEdit(id, mode) {
   if (!resend && !isAdmin) return;
   editMode = resend ? "resend" : "admin";
   editingId = id;
-  editBlob = null; editPendingQR = null; setEditQrStatus(null);
+  editBlob = null; editPendingQR = null; editInvJob = null; setEditQrStatus(null);
   $("editTitle").textContent = resend ? "✏️ تعديل وإعادة إرسال" : "✏️ تعديل الفاتورة";
   $("saveEditBtn").textContent = resend ? "📤 حفظ وإعادة إرسال" : "حفظ التعديل";
   const rb = $("editRejectBox");
@@ -2936,6 +2940,7 @@ async function onEditFileChosen() {
     let qr = null;
     try { qr = await qrP; } catch (_) {}
     if (qrP !== editPendingQR) return;
+    editInvJob = (qr && qr.vatAmt > 0) || vatSel("edit") === "yes" ? startInvJob(qrP, src, qr) : null;
     if (!qr) { setEditQrStatus("no", "📷 تم تغيير الصورة (ما انقرأ الباركود). تنحفظ لما تضغط حفظ."); return; }
     // نعبّي الرقم الضريبي واسم البائع إذا كانت الخانات فاضية فقط
     if (!$("editSellerVat").value.trim() && qr.vatNo) $("editSellerVat").value = qr.vatNo;
@@ -2995,6 +3000,8 @@ $("saveEditBtn").onclick = async function() {
     sellerInfo = readSeller("edit");
     if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
   }
+  const readNo = sellerInfo && editBlob && editInvJob && editInvJob.p === editPendingQR ? await waitInvNo(editInvJob, this, $("editModal")) : "";
+  if (readNo === null) return;
   if (!confirmIfDuplicate(date, amount, editingId)) return;
   const chg = editChanges(it, { targets: sp.names, splits, date, amount, vat: vatChoice === "yes", note, reqPid, seller: sellerInfo, photo: !!editBlob, resend });
   if (chg.length && !confirm("تأكيد تعديل الفاتورة:\n\n" + chg.join("\n") + "\n\nمتأكد؟")) return;
@@ -3034,6 +3041,7 @@ $("saveEditBtn").onclick = async function() {
   } else if (newKey && qr) {
     upd.ocr = { key: newKey, vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
   }
+  if (newKey && readNo && upd.ocr) { upd.ocr.invNo = readNo; upd.ocr.invKey = newKey; } // رقم الصورة الجديدة
   // الحالة: إعادة الإرسال أو تغيير الشخص المطلوب منه = ترجع بانتظار الاعتماد
   if (resend) {
     if (reqPid && reqPid !== (it.reqPid || "")) Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "" });
@@ -3338,6 +3346,11 @@ async function autofillFromQR(p, src) {
   if (!qr) { setQrStatus("no", "⚠️ ما قدرت أقرأ الباركود. عبّ البيانات يدوي، أو صوّر مرة ثانية وقرّب الكاميرا على الباركود."); return; }
   dropAutofilled(["attInvNo"]);
   clearAutofill();
+  // رقم الفاتورة مو موجود داخل الباركود: نقرأه من الصورة بالخلفية لو فيها ضريبة
+  invJob = qr.vatAmt > 0 && src ? startInvJob(p, src, qr, no => {
+    if (!isAdmin || p !== pendingQR || $("attInvNo").value.trim()) return;
+    $("attInvNo").value = no; $("attInvNo").classList.add("autofill");
+  }) : null;
   const d = qrDate(qr.time);
   if (d) { $("attDate").value = d; $("attDate").classList.add("autofill"); }
   if (qr.total > 0) {
@@ -3358,7 +3371,8 @@ AUTO_IDS.forEach(id => $(id).addEventListener("input", () => $(id).classList.rem
 document.querySelectorAll('input[name="attVat"]').forEach(r => r.addEventListener("change", () => document.querySelector("#addModal .vat-radio").classList.remove("autofill", "ai-check")));
 
 /* ---------- قراءة صورة الفاتورة بالذكاء الاصطناعي (Gemini المجاني) ----------
-   تشتغل فقط لو الباركود ما انقرأ، وللجميع: المدراء والموظفين (رقم الفاتورة يظهر للمدراء فقط).
+   لو الباركود ما انقرأ: تعبي كل البيانات. ولو انقرأ وفيها ضريبة: تقرأ رقم الفاتورة فقط، بالخلفية.
+   للجميع: المدراء والموظفين (رقم الفاتورة يظهر للمدراء فقط، وينحفظ للكل).
    لإيقافها كلياً: خل AI_SITE_KEY فاضي. */
 const AI_SITE_KEY = "6Lcbwk4uAAAAABdnlAf2wjbmJ5ZNWprHdJtxjQQe"; // مفتاح reCAPTCHA Enterprise (عام، مو سري) — بدونه الميزة مخفية
 const AI_SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
@@ -3511,7 +3525,38 @@ function checkAI(o) {
   if (o.handwritten) Object.values(out).forEach(f => { if (f && f.v !== undefined) f.ok = false; });
   return out;
 }
+// رقم الفاتورة فقط: بالنموذج الخفيف، ويرجّع فاضي لو مو متأكد أو صار أي خطأ
+async function readInvNo(src, qr) {
+  try {
+    if (!aiAllowed()) return "";
+    const img = await compressImage(src, 1600, 0.85);
+    const o = await aiAsk((await loadAI()).fast, img), n = checkAI(o).invNo;
+    if (!n || !n.ok) return "";
+    const digits = toLatinDigits(n.v).replace(/\D/g, "");
+    if (!digits || digits === OWN_VAT || (qr && digits === qr.vatNo)) return "";
+    // الإجمالي يخالف الباركود: ممكن قرأ ورقة ثانية في نفس الصورة
+    if (qr && qr.total > 0 && o.total > 0 && Math.abs(qr.total - o.total) > 1) return "";
+    return n.v;
+  } catch (e) { console.warn("AI invoice no", e); return ""; }
+}
+function startInvJob(p, src, qr, onRead) {
+  const job = { p, done: false, no: "" };
+  job.wait = readInvNo(src, qr).then(no => { job.no = no; job.done = true; if (no && onRead) onRead(no); });
+  return job;
+}
+// وقت الحفظ: ينتظر القراءة 12 ثانية بالكثير. يرجّع null لو انقفلت النافذة
+async function waitInvNo(job, btn, modal) {
+  if (!job.done) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = "⏳ لحظة..."; modal.inert = true;
+    try { await Promise.race([job.wait, new Promise(r => setTimeout(r, 12000))]); }
+    finally { btn.disabled = false; btn.textContent = label; modal.inert = false; }
+    if (!modal.classList.contains("open")) return null;
+  }
+  return job.no;
+}
 async function autofillFromAI(p, src) {
+  invJob = null;
   dropAutofilled(AUTO_IDS);
   setQrStatus("wait", "🤖 الباركود ما انقرأ، جاري قراءة الصورة بالذكاء الاصطناعي...");
   let r;
@@ -3546,7 +3591,8 @@ async function autofillFromAI(p, src) {
   put("attSellerVat", r.vatNo);
   put("attSellerName", r.seller);
   put("attNote", r.note);
-  if (isAdmin) put("attInvNo", r.invNo); // رقم الفاتورة للمدراء فقط
+  if (isAdmin) put("attInvNo", r.invNo); // الخانة تظهر للمدراء فقط
+  else invJob = { p, done: true, no: r.invNo && r.invNo.ok ? r.invNo.v : "" }; // الموظف: ينحفظ بدون ما يشوفه، ولو مو واضح ما ينحفظ
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
   const mine = r.date && $("attDate").value === r.date.v, noYear = mine && r.noYear, oldDate = mine && r.oldDate, noDate = !r.weakHand && !$("attDate").value;
   setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (oldDate ? "التاريخ قديم، تأكد من السنة. " : noYear ? "السنة مو واضحة في الورقة، تأكد من التاريخ. " : "") + (noDate ? (r.tooOld ? "التاريخ طلع قبل سنة 2026، اكتبه بيدك. " : "التاريخ ناقص أو مو واضح، اكتبه بيدك. ") : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
