@@ -3283,6 +3283,7 @@ const AI_STRONG = [
   { model: "gemini-4-hydrogen", think: "LOW", timeout: 30000 },
   { model: "gemini-3.6-flash", think: "LOW", timeout: 30000 }
 ];
+function aiAllowed() { return !!AI_SITE_KEY && isAdmin && !empCode; }
 let aiReady = null;
 const aiSkip = {}; // نموذج خلص حده أو تأخر: نتخطاه كم دقيقة عشان ما ينتظر المستخدم كل مرة
 // يتحمّل وقت الحاجة فقط، وبتطبيق Firebase منفصل عشان ما يأثر على الدخول والفواتير
