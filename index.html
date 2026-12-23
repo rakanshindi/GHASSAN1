@@ -3384,9 +3384,9 @@ function loadAI() {
       responseSchema: { type: "object", properties: {
         rotate_cw: { type: "integer" }, doc_type: { type: "string", format: "enum", enum: ["invoice", "voucher", "other"] }, handwritten: { type: "boolean" },
         amount_in_words: num, items: { type: "array", items: { type: "string" } }, more_items: { type: "boolean" }, paid_to: str, paid_for: str,
-        date: str, date_no_year: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, invoice_no: str,
+        date: str, date_no_year: str, year_text: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, invoice_no: str,
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
-      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
+      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "year_text", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no", "unsure"] }
     };
     const make = c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
       generationConfig: c.think ? { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } : generationConfig }, { timeout: c.timeout }) });
@@ -3405,6 +3405,7 @@ const AI_PROMPT = `Read this Saudi invoice, receipt or payment voucher photo (Ar
 - Handwritten Arabic digits: ٠ is a small dot, ٥ is a closed circle, ٢ and ٣ differ by one tooth, ٦ and ٩ face opposite ways. The date may be written outside its printed box, with a 2-digit year.
 - date: issue date in the Gregorian calendar as YYYY-MM-DD. Numeric dates in Saudi Arabia are normally day/month/year. If only a Hijri date is shown, use null. If the year is left blank (such as only the pre-printed "٢٠ م" with nothing added), use null.
 - date_no_year: only when the Gregorian day and month are clearly written but the year is left blank: the date as MM-DD. Otherwise null, also when the day or the month is unclear.
+- year_text: only the digits of the Gregorian year exactly as they appear in the document (such as 2026, 26 or 6). null if the year is not written or not readable, or is only the pre-printed "٢٠". Never infer it.
 - total: final amount payable including VAT, in SAR, read from the digits. Not the cash tendered or the change.
 - vat_amount: the VAT amount printed on the invoice. Use 0 only if the invoice shows zero VAT; use null if VAT is not mentioned.
 - seller_name: the business that issued the invoice, as written. It is never the customer.
@@ -3465,23 +3466,28 @@ async function aiAsk(m, img) {
   return JSON.parse(r.response.text());
 }
 // يرجّع القيم بعد الفحص: { القيمة، ok = خضراء، وإلا صفراء تحتاج مراجعة }
+const AI_MIN_DATE = "2026-01-01"; // أقدم تاريخ يعبّيه الموقع لحاله
 function checkAI(o) {
   const un = new Set(Array.isArray(o.unsure) ? o.unsure : []), out = {};
   const text = v => String(v ?? "").trim().slice(0, 120);
   const voucher = o.doc_type === "voucher";
-  const d = toLatinDigits(text(o.date));
-  const t = new Date(d + "T00:00:00Z");
-  if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(t) && t.toISOString().slice(0, 10) === d) {
-    const age = (Date.now() - t) / 864e5;
-    const sane = d <= localDate() && age < 370;
-    if (sane || !o.handwritten) out.date = { v: d, ok: !un.has("date") && sane };
+  // التاريخ: السنة تؤخذ من الورقة فقط لو كانت مكتوبة، وغير كذا نحسبها هنا (ما نأخذ تخمين الذكاء الاصطناعي)
+  const real = v => { const z = new Date(v + "T00:00:00Z"); return /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(z) && z.toISOString().slice(0, 10) === v; };
+  const now = localDate(), d = toLatinDigits(text(o.date)), yt = toLatinDigits(text(o.year_text)).replace(/\D/g, "");
+  const yearOk = real(d) && yt && yt !== "20" && d.slice(0, 4).endsWith(yt);
+  const md = real(d) ? d.slice(5) : toLatinDigits(text(o.date_no_year));
+  let dv = "";
+  if (yearOk) dv = d;
+  else if (/^\d{2}-\d{2}$/.test(md)) { // أقرب سنة ما تخلي التاريخ في المستقبل
+    const y = Number(now.slice(0, 4));
+    dv = (md <= now.slice(5) ? y : y - 1) + "-" + md;
+    if (!real(dv)) dv = "";
   }
-  // السنة مو مكتوبة: أقرب سنة ما تخلي التاريخ في المستقبل، وتبقى صفراء للتأكد
-  const md = toLatinDigits(text(o.date_no_year));
-  if (!out.date && /^\d{2}-\d{2}$/.test(md)) {
-    const now = localDate(), y = Number(now.slice(0, 4)), v = (md <= now.slice(5) ? y : y - 1) + "-" + md;
-    const z = new Date(v + "T00:00:00Z");
-    if (!isNaN(z) && z.toISOString().slice(0, 10) === v) { out.date = { v, ok: false }; out.noYear = true; }
+  if (dv && dv < AI_MIN_DATE) out.tooOld = true; // قبل 2026: ما ينكتب تلقائي أبداً
+  else if (dv && !(o.handwritten && dv > now)) {
+    const age = (new Date(now) - new Date(dv)) / 864e5;
+    out.noYear = !yearOk; out.oldDate = age > 92;
+    out.date = { v: dv, ok: yearOk && !un.has("date") && dv <= now && age <= 92 };
   }
   const total = r2(o.total), vat = o.vat_amount == null ? null : r2(o.vat_amount);
   const vatFits = vat > 0 && Math.abs(vat - vatPart(total)) <= 0.05;
@@ -3501,7 +3507,7 @@ function checkAI(o) {
   const note = (voucher ? [text(o.paid_to), what] : [what, text(o.seller_name)]).filter(Boolean).join(" - ").slice(0, 300);
   if (note) out.note = { v: note, ok: !voucher && !un.has("seller_name") };
   // خط يد والقراءة من النموذج الخفيف: ممكن يخترع، فما نكتب المبلغ والتاريخ والملاحظة
-  if (o.handwritten && o.weak) { delete out.total; delete out.date; delete out.note; delete out.clash; delete out.noYear; out.weakHand = true; }
+  if (o.handwritten && o.weak) { delete out.total; delete out.date; delete out.note; delete out.clash; delete out.noYear; delete out.oldDate; delete out.tooOld; out.weakHand = true; }
   if (o.handwritten) Object.values(out).forEach(f => { if (f && f.v !== undefined) f.ok = false; });
   return out;
 }
@@ -3542,8 +3548,8 @@ async function autofillFromAI(p, src) {
   put("attNote", r.note);
   if (isAdmin) put("attInvNo", r.invNo); // رقم الفاتورة للمدراء فقط
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
-  const noYear = r.noYear && $("attDate").value === r.date.v, noDate = !r.weakHand && !$("attDate").value;
-  setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (noYear ? "السنة مو مكتوبة في السند، تأكد من التاريخ. " : "") + (noDate ? "التاريخ ناقص أو مو واضح، اكتبه بيدك. " : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
+  const mine = r.date && $("attDate").value === r.date.v, noYear = mine && r.noYear, oldDate = mine && r.oldDate, noDate = !r.weakHand && !$("attDate").value;
+  setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (oldDate ? "التاريخ قديم، تأكد من السنة. " : noYear ? "السنة مو واضحة في الورقة، تأكد من التاريخ. " : "") + (noDate ? (r.tooOld ? "التاريخ طلع قبل سنة 2026، اكتبه بيدك. " : "التاريخ ناقص أو مو واضح، اكتبه بيدك. ") : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
 }
 
 /* ---------- تصدير إكسل الضريبة (فواتير الضريبة فقط) ---------- */
