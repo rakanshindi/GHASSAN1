@@ -776,6 +776,11 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       </div>
     </div>
 
+    <div class="field" id="editInvNoField" style="display:none">
+      <label>رقم الفاتورة (للمدير فقط، اختياري)</label>
+      <input id="editInvNo" type="text" maxlength="60" autocomplete="off">
+      <small id="editInvNoMsg" style="display:none"></small>
+    </div>
     <div class="field">
       <label>الملاحظة / البيان</label>
       <textarea id="editNote" rows="2"></textarea>
@@ -2605,8 +2610,24 @@ async function compressToFit(file) {
   return compressImage(file, 600, 0.35);
 }
 
-// نافذة «انتظر» لين تخلص القراءة، وبعد 10 ثواني يظهر زر التخطي
+// نافذة «انتظر» لين تخلص القراءة، وبعد 15 ثانية يظهر زر التخطي
 let readSeq = 0, readSkipTimer = null;
+let skipped = null; // بعد «تخطي»: القراءة تكمل بالخلفية لرقم الفاتورة فقط { old, seq, finish }
+const skipOf = p => skipped && skipped.old && skipped.old === p ? skipped : null;
+// يرجّع مهمة رقم الفاتورة اللي ينتظرها الحفظ. المدير يطلع له الرقم بالخانة، والموظف ينحفظ بدون ما يشوفه
+function keepReadingNo(old, seq) {
+  const p = Promise.resolve(null), job = { p, done: false, no: "" };
+  let ok; job.wait = new Promise(res => ok = res);
+  skipped = { old, seq, finish(no, sure) {
+    if (job.done) return;
+    job.no = no && sure ? no : ""; job.done = true;
+    if (no && isAdmin && p === pendingQR && !$("attInvNo").value.trim()) {
+      $("attInvNo").value = no; $("attInvNo").classList.add(sure ? "autofill" : "ai-check");
+    }
+    ok();
+  } };
+  pendingQR = p; invJob = job;
+}
 function openReadWait() {
   readSeq++;
   if (document.activeElement) document.activeElement.blur();
@@ -2615,7 +2636,7 @@ function openReadWait() {
   $("readSkipBtn").style.display = "none";
   $("readWait").classList.add("open");
   clearTimeout(readSkipTimer);
-  readSkipTimer = setTimeout(() => { $("readSkipBtn").style.display = ""; }, 10000);
+  readSkipTimer = setTimeout(() => { $("readSkipBtn").style.display = ""; }, 15000);
   return readSeq;
 }
 function closeReadWait() {
@@ -2624,7 +2645,8 @@ function closeReadWait() {
   addModal.inert = false;
 }
 $("readSkipBtn").onclick = () => {
-  readSeq++; pendingQR = null; // أي نتيجة توصل بعدها تنهمل
+  keepReadingNo(pendingQR, readSeq); // الخانات ما تتعبى بعدها، بس رقم الفاتورة يكمل بالخلفية
+  readSeq++;
   closeReadWait();
   setQrStatus("no", "✍️ تخطيت القراءة. عبّ البيانات يدوي ثم احفظ.");
 };
@@ -2633,13 +2655,16 @@ async function onFileChosen() {
   this.value = "";
   if (!file) return;
   const seq = openReadWait();
+  const skippedHere = () => skipped && skipped.seq === seq ? skipped : null;
   try {
     let src = file;
     if (isPdfFile(file)) {
+      pendingQR = null;
       setQrStatus("wait", "⏳ جاري فتح ملف PDF...");
       let r;
       try { r = await pdfToImage(file); }
       catch (e) {
+        if (skippedHere()) skippedHere().finish("");
         if (seq !== readSeq) return;
         setQrStatus(null);
         closeReadWait();
@@ -2648,6 +2673,9 @@ async function onFileChosen() {
       }
       src = r.blob;
       if (seq === readSeq) pendingQR = Promise.resolve(r.qr);
+      else if (skippedHere()) { // تخطى والملف لسه ينفتح
+        const p = Promise.resolve(r.qr); skipped.old = p; autofillFromQR(p, src).catch(e => console.warn(e));
+      }
     } else {
       pendingQR = readQRFromFile(file);
     }
@@ -2908,8 +2936,51 @@ function openEdit(id, mode) {
   setSeller("edit", eo && eo.vatNo, eo && eo.seller);
   renderSplit("edit");
   $("editNote").value = item.note || "";
+  setEditInvNo(isAdmin ? invNoOf(item) : "");
   $("editModal").classList.add("open");
+  editInvNoCheck();
 }
+/* رقم الفاتورة في نافذة التعديل (للمدراء): لو الفاتورة ضريبية وبدون رقم ينقرأ من الصورة المحفوظة بنفس القراءتين */
+const editNoCache = new Map(); // ما نعيد قراءة نفس الصورة كل ما انفتحت النافذة
+function setEditInvNo(no, cls) {
+  $("editInvNo").value = no; $("editInvNo").classList.remove("autofill", "ai-check");
+  if (cls) $("editInvNo").classList.add(cls);
+  editNoMsg("");
+}
+function editNoMsg(t) { $("editInvNoMsg").textContent = t; $("editInvNoMsg").style.display = t ? "block" : "none"; }
+function onEditNoRead(job, no, sure) {
+  if (job !== editInvJob || !isAdmin) return;
+  if ($("editInvNo").value.trim()) { editNoMsg(""); return; } // كتبه بيده
+  if (!no) { editNoMsg("ما انقرأ الرقم من الصورة، اكتبه بيدك إذا كان موجود."); return; }
+  setEditInvNo(no, sure ? "autofill" : "ai-check");
+  editNoMsg(sure ? "🤖 انقرأ من الصورة، طابقه ثم احفظ." : "⚠️ الرقم مو مؤكد، طابقه مع الصورة ثم احفظ.");
+}
+function editInvNoCheck() {
+  const show = isAdmin && vatSel("edit") === "yes";
+  $("editInvNoField").style.display = show ? "" : "none";
+  const it = attachments.find(a => a.id === editingId);
+  if (!show || !it || editInvJob || $("editInvNo").value.trim() || !aiAllowed()) return;
+  if (editPendingQR && !editBlob) return; // صورة جديدة لسه تتجهز
+  if (!editBlob && !hasImage(it)) return;
+  const ck = it.id + "|" + ocrKey(it), o = ocrOf(it), blob = editBlob;
+  const job = { p: editPendingQR, done: false, no: "" };
+  editInvJob = job;
+  editNoMsg("⏳ جاري قراءة رقم الفاتورة من الصورة...");
+  job.wait = (async () => {
+    let r = blob ? null : editNoCache.get(ck);
+    if (!r) {
+      try {
+        const src = blob || await (await fetch(await getImage(it))).blob();
+        r = await readInvNo(src, o ? { vatNo: o.vatNo } : null);
+      } catch (e) { console.warn("edit invoice no", e); r = { no: "", sure: false }; }
+      if (!blob && r.no) editNoCache.set(ck, r);
+    }
+    job.no = r.sure ? r.no : ""; job.done = true;
+    onEditNoRead(job, r.no, r.sure);
+  })();
+}
+$("editInvNo").addEventListener("input", () => { $("editInvNo").classList.remove("autofill", "ai-check"); editNoMsg(""); });
+document.querySelectorAll('input[name="editVat"]').forEach(x => x.addEventListener("change", editInvNoCheck));
 const closeEditModal = () => { $("editModal").classList.remove("open"); editBlob = null; editPendingQR = null; };
 $("closeEditModalBtn").onclick = closeEditModal;
 $("cancelEditBtn").onclick = closeEditModal;
@@ -2939,7 +3010,8 @@ async function onEditFileChosen() {
       }
       src = r.blob; qrP = Promise.resolve(r.qr);
     } else qrP = readQRFromFile(file);
-    editPendingQR = qrP;
+    editPendingQR = qrP; editInvJob = null;
+    if (isAdmin) setEditInvNo(""); // رقم الصورة القديمة ما يمشي على الجديدة
     setEditQrStatus("wait", "⏳ جاري قراءة الباركود...");
     const blob = await compressToFit(src);
     editBlob = blob;
@@ -2949,6 +3021,10 @@ async function onEditFileChosen() {
     try { qr = await qrP; } catch (_) {}
     if (qrP !== editPendingQR) return;
     editInvJob = (qr && qr.vatAmt > 0) || vatSel("edit") === "yes" ? startInvJob(qrP, src, qr) : null;
+    if (editInvJob && isAdmin) {
+      const job = editInvJob; editNoMsg("⏳ جاري قراءة رقم الفاتورة من الصورة...");
+      job.wait = job.wait.then(r => { onEditNoRead(job, r.no, r.sure); });
+    }
     if (!qr) { setEditQrStatus("no", "📷 تم تغيير الصورة (ما انقرأ الباركود). تنحفظ لما تضغط حفظ."); return; }
     // نعبّي الرقم الضريبي واسم البائع إذا كانت الخانات فاضية فقط
     if (!$("editSellerVat").value.trim() && qr.vatNo) $("editSellerVat").value = qr.vatNo;
@@ -2973,6 +3049,7 @@ function editChanges(it, n) {
   }
   add("شامل الضريبة", yn(it.vat), yn(n.vat));
   if (n.seller) { add("اسم البائع", (o && o.seller) || "", n.seller.seller); add("الرقم الضريبي", (o && o.vatNo) || "", n.seller.vatNo); }
+  if (n.invNo !== null && n.invNo !== undefined) add("رقم الفاتورة", invNoOf(it), n.invNo);
   add("الملاحظة", it.note || "", n.note);
   if (n.reqPid && n.reqPid !== (it.reqPid || "")) {
     L.push(`• مين طلبها: من ${reqLabel(it) || "فاضي"} إلى ${byName(peopleMap[n.reqPid]?.name || "")}`);
@@ -3008,10 +3085,15 @@ $("saveEditBtn").onclick = async function() {
     sellerInfo = readSeller("edit");
     if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
   }
-  const readNo = sellerInfo && editBlob && editInvJob && editInvJob.p === editPendingQR ? await waitInvNo(editInvJob, this, $("editModal")) : "";
+  const hadNo = $("editInvNo").value.trim();
+  const readNo = sellerInfo && !(isAdmin && hadNo) && (editBlob || isAdmin) && editInvJob && editInvJob.p === editPendingQR ? await waitInvNo(editInvJob, this, $("editModal")) : "";
   if (readNo === null) return;
+  if (isAdmin && sellerInfo && !hadNo && $("editInvNo").classList.contains("ai-check")) { // وصل وهو ينتظر وما شافه
+    alert("رقم الفاتورة انقرأ بس مو مؤكد. طابقه مع الصورة ثم احفظ."); $("editInvNo").scrollIntoView({ block: "center" }); return;
+  }
+  const invNo = isAdmin && sellerInfo ? $("editInvNo").value.trim() : null; // null = ما يتغير (موظف أو بدون ضريبة)
   if (!confirmIfDuplicate(date, amount, editingId)) return;
-  const chg = editChanges(it, { targets: sp.names, splits, date, amount, vat: vatChoice === "yes", note, reqPid, seller: sellerInfo, photo: !!editBlob, resend });
+  const chg = editChanges(it, { targets: sp.names, splits, date, amount, vat: vatChoice === "yes", note, reqPid, seller: sellerInfo, invNo, photo: !!editBlob, resend });
   if (chg.length && !confirm("تأكيد تعديل الفاتورة:\n\n" + chg.join("\n") + "\n\nمتأكد؟")) return;
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
   if (it.cusTo || Object.keys(cusToOf("edit", targets)).length) upd.cusTo = cusToOf("edit", targets);
@@ -3049,7 +3131,10 @@ $("saveEditBtn").onclick = async function() {
   } else if (newKey && qr) {
     upd.ocr = { key: newKey, vatNo: qr.vatNo, seller: qr.seller, src: "qr" };
   }
-  if (newKey && readNo && upd.ocr) { upd.ocr.invNo = readNo; upd.ocr.invKey = newKey; } // رقم الصورة الجديدة
+  if (invNo !== null && upd.ocr) { // المدير: اللي بالخانة هو المعتمد
+    if (invNo) { upd.ocr.invNo = invNo; upd.ocr.invKey = newKey || ocrKey(it); }
+    else { delete upd.ocr.invNo; delete upd.ocr.invKey; delete upd.ocr.invoiceNo; }
+  } else if (newKey && readNo && upd.ocr) { upd.ocr.invNo = readNo; upd.ocr.invKey = newKey; } // رقم الصورة الجديدة
   // الحالة: إعادة الإرسال أو تغيير الشخص المطلوب منه = ترجع بانتظار الاعتماد
   if (resend) {
     if (reqPid && reqPid !== (it.reqPid || "")) Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "" });
@@ -3349,7 +3434,13 @@ async function autofillFromQR(p, src) {
   setQrStatus("wait", "⏳ جاري قراءة الباركود...");
   let qr = null;
   try { qr = await p; } catch (_) {}
-  if (p !== pendingQR) return; // تغيّرت الصورة
+  const sk = skipOf(p);
+  if (p !== pendingQR && !sk) return; // تغيّرت الصورة
+  if (sk && qr) { // تخطى وهو يقرأ الباركود
+    if (qr.vatAmt > 0 && src) readInvNo(src, qr).then(r => sk.finish(r.no, r.sure)); else sk.finish("");
+    return;
+  }
+  if (sk && !(src && aiAllowed())) { sk.finish(""); return; }
   if (!qr && src && aiAllowed()) { await autofillFromAI(p, src); return; }
   if (!qr) { setQrStatus("no", "⚠️ ما قدرت أقرأ الباركود. عبّ البيانات يدوي، أو صوّر مرة ثانية وقرّب الكاميرا على الباركود."); return; }
   dropAutofilled(["attInvNo"]);
@@ -3586,7 +3677,7 @@ async function readInvNo(src, qr) {
 // job.no = الرقم المؤكد فقط
 function startInvJob(p, src, qr, onRead) {
   const job = { p, done: false, no: "" };
-  job.wait = readInvNo(src, qr).then(r => { job.no = r.sure ? r.no : ""; job.done = true; if (r.no && onRead) onRead(r.no, r.sure); });
+  job.wait = readInvNo(src, qr).then(r => { job.no = r.sure ? r.no : ""; job.done = true; if (r.no && onRead) onRead(r.no, r.sure); return r; });
   return job;
 }
 // وقت الحفظ: ينتظر القراءة 12 ثانية بالكثير. يرجّع null لو انقفلت النافذة
@@ -3601,22 +3692,25 @@ async function waitInvNo(job, btn, modal) {
   return job.no;
 }
 async function autofillFromAI(p, src) {
+  if (p === pendingQR) {
   invJob = null;
   dropAutofilled(AUTO_IDS);
   setQrStatus("wait", "🤖 الباركود ما انقرأ، جاري قراءة الصورة بالذكاء الاصطناعي...");
-  let r;
+  }
+  let r, twice = false;
   try {
     let o = await aiReadInvoice(src);
-    if (o.vat_amount > 0 && (!o.handwritten || !goodVat(o.seller_vat)) && p === pendingQR) {
-      setQrStatus("wait", "🔎 يتأكد من الرقم الضريبي ورقم الفاتورة...");
+    if (o.vat_amount > 0 && (!o.handwritten || !goodVat(o.seller_vat)) && (p === pendingQR || skipOf(p))) {
+      if (p === pendingQR) setQrStatus("wait", "🔎 يتأكد من الرقم الضريبي ورقم الفاتورة...");
       let b = null;
       try { b = await aiSecondRead(src); } catch (e) { console.warn("AI second", e); }
-      o = mergeReads(o, b);
+      o = mergeReads(o, b); twice = true;
     }
     r = checkAI(o);
   }
   catch (e) {
     console.error("AI", e);
+    if (skipOf(p)) skipOf(p).finish("");
     if (p !== pendingQR) return;
     const st = e && e.customErrorData && e.customErrorData.status;
     const why = navigator.onLine === false ? "ما فيه اتصال بالإنترنت."
@@ -3625,6 +3719,7 @@ async function autofillFromAI(p, src) {
     setQrStatus("no", "⚠️ " + why + " عبّ البيانات يدوي.<br><small dir=\"ltr\">" + escapeHTML(String((e && (e.code || e.name)) || "error") + (st ? " " + st : "")) + "</small>");
     return;
   }
+  if (skipOf(p)) { skipOf(p).finish(r.invNo ? r.invNo.v : "", twice && !!r.invNo && r.invNo.ok); return; } // تخطى: رقم الفاتورة فقط
   if (p !== pendingQR) return; // تغيّرت الصورة أو انحفظت
   let filled = 0, review = 0;
   // ما نكتب فوق شي عبّاه المستخدم بيده وهو ينتظر
