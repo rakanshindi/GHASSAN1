@@ -1371,6 +1371,9 @@ const IS_IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel"
 const IS_ANDROID = /Android/i.test(UA);
 const IN_APP = /FBAN|FBAV|Instagram|Snapchat|Line\/|WhatsApp|TikTok|; wv\)/i.test(UA) || (IS_IOS && /CriOS|FxiOS|EdgiOS|OPiOS/.test(UA));
 const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+// ينبه برنامج قوقل عشان يرسل الإشعار فورا. ما ينرسل معه أي بيانات، ولو تعطل يشتغل المؤقت كل 5 دقايق
+const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbzAJq_jahlU23m4onUB4B4lCXxQfr1sk3271QA01jwV-4seT-B4KC2DAqUhYwgEQeGVkg/exec?s=g";
+let notifyT; const notifyNow = () => { clearTimeout(notifyT); notifyT = setTimeout(() => fetch(NOTIFY_URL, { method: "POST", mode: "no-cors", keepalive: true, credentials: "omit" }).catch(() => {}), 800); };
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 let pushPids = new Set();   // للمدير: مين مفعّل الإشعارات
 let pushSubsUnsub = null;
@@ -2885,6 +2888,7 @@ $("saveAttachmentBtn").onclick = async function() {
         await addDoc(collection(firestore, "invoice_attachments"), rec);
       }
     }
+    notifyNow();
     pendingQR = null;
     closeAddModal();
     resetAddForm();
@@ -3153,7 +3157,7 @@ $("saveEditBtn").onclick = async function() {
   }
   closeEditModal();
   btn.disabled = false; btn.textContent = label;
-  p.then(() => { if (resend) alert("✅ تم إرسال الفاتورة مرة ثانية للاعتماد"); })
+  p.then(() => { if (upd.status === "pending") notifyNow(); if (resend) alert("✅ تم إرسال الفاتورة مرة ثانية للاعتماد"); })
    .catch(e => alert("لم يُحفظ التعديل على السيرفر: " + e.message));
 };
 
@@ -3211,6 +3215,7 @@ async function decide(status) {
   try {
     const id0 = apvId, upd = { status, statusNote: note, statusAt: Date.now(), statusBy: myEmpName || ADMIN_NAME, statusByPid: myPid() };
     if (!(await cusApproveInv(it, status, upd))) await updateDoc(doc(firestore, "invoice_attachments", id0), upd);
+    if (status === "rejected") notifyNow();
     closeApv();
   } catch (e) {
     console.error(e);
@@ -4473,7 +4478,7 @@ $("cusSave").onclick = async function () {
       hasImg: !!cusBlob || !!old?.hasImg, createdAt: old ? old.createdAt : Date.now() };
     const ref = old ? doc(firestore, CUS, old.id) : doc(collection(firestore, CUS)), b = writeBatch(firestore);
     if (cusBlob) { b.set(doc(firestore, CUS_IMG, ref.id), { data: await blobToDataURL(cusBlob) }); imgCache.delete("cus:" + ref.id); }
-    b.set(ref, rec); await b.commit();
+    b.set(ref, rec); await b.commit(); notifyNow();
     cusFormClose(); window.GHGuard && GHGuard.toast(`✅ انرسلت إلى ${pName(apv)} للاعتماد`, "ok");
   } catch (e) { console.error(e); cusErr(e); } finally { btn.disabled = false; btn.textContent = lbl; }
 };

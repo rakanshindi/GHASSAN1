@@ -1,4 +1,6 @@
-// كل 5 دقايق: تذكير لكل شخص عنده فواتير بانتظار اعتماده + إشعار مرة وحدة للموظف لما تنرفض فاتورته + إشعار مرة وحدة لمن عليه الاعتماد لما تنعاد فاتورة مرفوضة
+// يشتغل فور أي حركة (من الموقع عن طريق برنامج قوقل) وكل 5 دقايق احتياط. كل إشعار مرة وحدة:
+// فاتورة أو عهدة جديدة لمن عليه الاعتماد، والرفض لصاحب الفاتورة، والمعادة بعد الرفض لمن عليه الاعتماد
+// + تذكير واحد في اليوم الساعة 10 الصبح باللي ما انعتمد
 import admin from "firebase-admin";
 import webpush from "web-push";
 import crypto from "node:crypto";
@@ -56,7 +58,7 @@ try {
 const stateRef = db.collection("push_state").doc("last");
 if (process.env.GITHUB_EVENT_NAME === "schedule") {
   const last = (await stateRef.get()).get("at") || 0;
-  if (Date.now() - last < 4 * 60000) { console.log("انرسل تذكير قبل شوي، ما نكرر"); process.exit(0); }
+  if (Date.now() - last < 4 * 60000) { console.log("اشتغل قبل شوي، ما نكرر"); process.exit(0); }
 }
 
 const countText = n => n === 1 ? "عندك فاتورة وحدة تحتاج اعتمادك" :
@@ -101,11 +103,49 @@ async function push(s, msg, opts) {
     failed++; console.log("فشل:", e.statusCode || "", e.statusCode ? "" : e.message); return "fail";
   }
 }
-for (const s of subs.docs) {
-  const n = perPid[s.get("pid")] || 0;
-  if (n) await push(s, { title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending", f: "mine" }, { TTL: 1800, topic: "pending" });
-  const c = cusPid[s.get("pid")] || 0;
-  if (c) await push(s, { title: "💼 عهدة بانتظار اعتمادك", body: (c === 1 ? "عندك عهدة وحدة تحتاج اعتمادك" : `عندك ${c} عهد تحتاج اعتمادك`) + "، اضغط للمراجعة", tag: "custody", f: "cus" }, { TTL: 1800, topic: "custody" });
+// الجديدة بانتظار الاعتماد: إشعار مرة وحدة لمن عليه الاعتماد، وإذا وصله أكثر من وحدة تنجمع في إشعار واحد
+// done = الرقم ← الشخص ووقت الإرسال، فلو تغير الشخص يوصل الجديد إشعار
+async function announce(name, docs, pidField, timeOf, text) {
+  const ref = db.collection("push_state").doc(name), snap = await ref.get();
+  const before = snap.exists ? (snap.get("done") || {}) : null, done = {}, fresh = {};
+  for (const d of docs) {
+    const pid = d.get(pidField), key = pid + "|" + timeOf(d);
+    if (!pid) continue;
+    // أول تشغيل: القديمة نسجلها بدون إشعار
+    if (!before || before[d.id] === key) { done[d.id] = key; continue; }
+    (fresh[pid] ||= []).push([d, key]);
+  }
+  for (const [pid, list] of Object.entries(fresh)) {
+    const res = [], msg = text(list.map(x => x[0]));
+    for (const s of subs.docs) if (s.get("pid") === pid) res.push(await push(s, msg, { TTL: 86400 }));
+    // فشل مؤقت في كل الأجهزة: نعيد المحاولة المرة الجاية (لين يوم واحد)
+    const retry = res.includes("fail") && !res.includes("ok");
+    for (const [d, key] of list) if (!retry || Date.now() - timeOf(d) > 86400000) done[d.id] = key;
+  }
+  const same = before && Object.keys(before).length === Object.keys(done).length && Object.keys(done).every(k => before[k] === done[k]);
+  if (!same) await ref.set({ done });
+  console.log(name, "— جديد:", Object.values(fresh).flat().length, before ? "" : "(أول تشغيل: القديمة بدون إشعار)");
+}
+const sar = n => (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ريال";
+// المعادة بعد الرفض لها إشعارها الخاص تحت، إلا إذا تغير الشخص بعدها
+await announce("new_invoices", pending.docs.filter(d => !d.get("resentAt") || (d.get("statusAt") || 0) - d.get("resentAt") > 5000), "reqPid", d => d.get("statusAt") || d.get("createdAt") || 0, l => l.length === 1
+  ? { title: "🧾 فاتورة جديدة تنتظر اعتمادك", body: `المبلغ: ${sar(l[0].get("amount"))}` + (l[0].get("empName") ? `\nمن: ${l[0].get("empName")}` : "") + "\nاضغط للمراجعة", tag: "new-" + l[0].id, f: "mine" }
+  : { title: "🧾 فواتير جديدة تنتظر اعتمادك", body: (l.length === 2 ? "وصلتك فاتورتين" : `وصلتك ${l.length} ${l.length <= 10 ? "فواتير" : "فاتورة"}`) + "، اضغط للمراجعة", tag: "new-" + l[0].id, f: "mine" });
+await announce("new_custody", cusPending.docs, "apv", d => d.get("statusAt") || d.get("createdAt") || 0, l => l.length === 1
+  ? { title: "💼 عهدة جديدة تنتظر اعتمادك", body: `المبلغ: ${sar(l[0].get("m"))}\nاضغط للمراجعة`, tag: "cus-" + l[0].id, f: "cus" }
+  : { title: "💼 عهد جديدة تنتظر اعتمادك", body: (l.length === 2 ? "وصلتك عهدتين" : `وصلتك ${l.length} عهد`) + "، اضغط للمراجعة", tag: "cus-" + l[0].id, f: "cus" });
+
+// التذكير اليومي: مرة وحدة بعد الساعة 10 الصبح بتوقيت السعودية، وما يرسل بعد 10 الليل
+const ksa = new Date(Date.now() + 3 * 3600000), today = ksa.toISOString().slice(0, 10), hour = ksa.getUTCHours();
+const dayRef = db.collection("push_state").doc("daily");
+if (hour >= 10 && hour < 22 && (await dayRef.get()).get("day") !== today) {
+  await dayRef.set({ day: today });
+  for (const s of subs.docs) {
+    const n = perPid[s.get("pid")] || 0, c = cusPid[s.get("pid")] || 0;
+    if (n) await push(s, { title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending", f: "mine" }, { TTL: 36000, topic: "pending" });
+    if (c) await push(s, { title: "💼 عهدة بانتظار اعتمادك", body: (c === 1 ? "عندك عهدة وحدة تحتاج اعتمادك" : c === 2 ? "عندك عهدتين تحتاج اعتمادك" : `عندك ${c} عهد تحتاج اعتمادك`) + "، اضغط للمراجعة", tag: "custody", f: "cus" }, { TTL: 36000, topic: "custody" });
+  }
+  console.log("التذكير اليومي انرسل");
 }
 
 // المرفوضة: إشعار مرة وحدة لكل رفض. done = الفواتير اللي خلصنا منها (رقم الفاتورة ← وقت الرفض)
@@ -171,6 +211,7 @@ console.log("معادة بعد الرفض — جديد:", resNews, resBefore ? "
 if (process.env.TEST_ALL === "true") {
   const mine = subs.docs.filter(s => s.get("pid") === "admin");
   const samples = [
+    { title: "🧾 فاتورة جديدة تنتظر اعتمادك", body: "🧪 تجربة\nالمبلغ: 100 ريال\nاضغط للمراجعة", tag: "t-new", f: "mine" },
     { title: "فواتير بانتظار اعتمادك", body: "🧪 تجربة: عندك فاتورة وحدة تحتاج اعتمادك، اضغط للمراجعة", tag: "t-pending", f: "mine" },
     { title: "💼 عهدة بانتظار اعتمادك", body: "🧪 تجربة: عندك عهدة وحدة تحتاج اعتمادك، اضغط للمراجعة", tag: "t-custody", f: "cus" },
     { title: "❌ فاتورتك انرفضت", body: "🧪 تجربة\nالمبلغ: 100 ريال\nالسبب: مثال\nاضغط للتعديل وإعادة الإرسال", tag: "t-rej", f: "rejected" },
