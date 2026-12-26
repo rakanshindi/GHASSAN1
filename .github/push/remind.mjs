@@ -145,6 +145,16 @@ if (hour >= 10 && hour < 22 && (await dayRef.get()).get("day") !== today) {
     if (n) await push(s, { title: "فواتير بانتظار اعتمادك", body: countText(n) + "، اضغط للمراجعة", tag: "pending", f: "mine" }, { TTL: 36000, topic: "pending" });
     if (c) await push(s, { title: "💼 عهدة بانتظار اعتمادك", body: (c === 1 ? "عندك عهدة وحدة تحتاج اعتمادك" : c === 2 ? "عندك عهدتين تحتاج اعتمادك" : `عندك ${c} عهد تحتاج اعتمادك`) + "، اضغط للمراجعة", tag: "custody", f: "cus" }, { TTL: 36000, topic: "custody" });
   }
+  // المرفوضة اللي ما عدلها صاحبها للحين
+  const rejOf = {};
+  for (const inv of (await db.collection("invoice_attachments").where("status", "==", "rejected").get()).docs) {
+    const code = inv.get("empCode") || "admin", pid = code === "admin" ? "admin" : (await db.collection("employees").doc(String(code)).get()).get("pid");
+    if (pid) rejOf[pid] = (rejOf[pid] || 0) + 1;
+  }
+  for (const s of subs.docs) {
+    const n = rejOf[s.get("pid")] || 0;
+    if (n) await push(s, { title: "❌ فواتير مرفوضة تحتاج تعديل", body: (n === 1 ? "عندك فاتورة مرفوضة" : n === 2 ? "عندك فاتورتين مرفوضة" : `عندك ${n} ${n <= 10 ? "فواتير" : "فاتورة"} مرفوضة`) + "، اضغط للتعديل وإعادة الإرسال", tag: "rejected", f: "rejected" }, { TTL: 36000, topic: "rejected" });
+  }
   console.log("التذكير اليومي انرسل");
 }
 
