@@ -2791,7 +2791,7 @@ function confirmIfDuplicate(date, amount, excludeId) {
 /* ---------- الحفظ ---------- */
 $("saveAttachmentBtn").onclick = async function() {
   const targets = [...pickers.add];
-  const date = $("attDate").value;
+  const date = toGregorian($("attDate").value);
   const amount = Number($("attAmount").value);
   const note = $("attNote").value.trim();
 
@@ -2933,7 +2933,7 @@ function openEdit(id, mode) {
   if (itemTargets(item).length > 1) shares(item).forEach(x => splitMan.edit[x.name] = x.amount);
   $("editPicker").querySelector(".picker-search").value = "";
   renderPicker("edit");
-  $("editDate").value = item.date || localDate();
+  $("editDate").value = toGregorian(item.date) || localDate();
   $("editAmount").value = item.amount ?? "";
   setVatRadios("edit", item.vat === true ? "yes" : item.vat === false ? "no" : "");
   const eo = ocrOf(item);
@@ -3068,7 +3068,7 @@ $("saveEditBtn").onclick = async function() {
   if (!resend && !isAdmin) return;
   const it = attachments.find(a => a.id === editingId) || {};
   const targets = [...pickers.edit];
-  const date = $("editDate").value;
+  const date = toGregorian($("editDate").value);
   const amount = Number($("editAmount").value);
   const note = $("editNote").value.trim();
   const reqPid = $("editReq").value;
@@ -3405,9 +3405,34 @@ const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a
 // رقم الفاتورة (يرفعه المدير من إكسل الضريبة): مربوط بالصورة، ولو تغيّرت الصورة ما يظهر الرقم القديم
 const keepInvNo = a => (a.ocr && a.ocr.invNo) ? { invNo: a.ocr.invNo, invKey: a.ocr.invKey || "" } : {};
 const invNoOf = a => (a.ocr && a.ocr.invNo && a.ocr.invKey === ocrKey(a)) ? a.ocr.invNo : ((ocrOf(a) || {}).invoiceNo || "");
-function qrDate(t) {
+// التاريخ الهجري (سنة 1440 إلى 1470) ينقلب ميلادي بتقويم أم القرى. الميلادي يرجع زي ما هو، والهجري اللي ما له يوم صحيح يرجع فاضي
+function toGregorian(v) {
+  const m = /^(14[4-6]\d)-(\d{2})-(\d{2})$/.exec(v || "");
+  if (!m) return v || "";
+  const [y, mo, d] = m.slice(1).map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 30) return "";
+  // تقدير حسابي قريب، وبعده نطابقه مع أم القرى
+  const est = (d + Math.ceil(29.5 * (mo - 1)) + (y - 1) * 354 + Math.floor((3 + 11 * y) / 30) + 1948439 - 2440588) * 864e5;
+  const iso = t => new Date(t).toISOString().slice(0, 10);
+  let f = null;
+  try { f = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }); } catch (_) {}
+  if (!f || f.resolvedOptions().calendar !== "islamic-umalqura") return iso(est);
+  for (const k of [0, -1, 1, -2, 2, -3, 3]) {
+    const o = {}; f.formatToParts(new Date(est + k * 864e5)).forEach(x => { o[x.type] = parseInt(x.value, 10); });
+    if (o.year === y && o.month === mo && o.day === d) return iso(est + k * 864e5);
+  }
+  return "";
+}
+["attDate", "editDate", "cusDate"].forEach(id => $(id).addEventListener("blur", () => {
+  const el = $(id), g = toGregorian(el.value);
+  if (g !== el.value) { el.value = g; el.dispatchEvent(new Event("input")); }
+}));
+const qrDate = t => toGregorian(qrDateRaw(t));
+function qrDateRaw(t) {
   t = toLatinDigits(t || "");
-  let m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  let m = t.match(/(14[4-6]\d)[-\/.](\d{1,2})[-\/.](\d{1,2})/); // هجري: اليوم زي ما هو مكتوب
+  if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
   if (m) {
     if (/Z$|[+-]\d{2}:?\d{2}$/.test(t)) { const d = new Date(t); if (!isNaN(d)) return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
     return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
@@ -3503,9 +3528,9 @@ function loadAI() {
       responseSchema: { type: "object", properties: {
         rotate_cw: { type: "integer" }, doc_type: { type: "string", format: "enum", enum: ["invoice", "voucher", "other"] }, handwritten: { type: "boolean" },
         amount_in_words: num, items: { type: "array", items: { type: "string" } }, more_items: { type: "boolean" }, paid_to: str, paid_for: str,
-        date: str, date_no_year: str, year_text: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, vat_numbers: { type: "array", items: { type: "string" } }, invoice_no: str,
+        date: str, hijri_date: str, date_no_year: str, year_text: str, total: num, vat_amount: num, seller_name: str, seller_vat: str, vat_numbers: { type: "array", items: { type: "string" } }, invoice_no: str,
         unsure: { type: "array", items: { type: "string", format: "enum", enum: ["date", "total", "vat_amount", "seller_name", "seller_vat", "invoice_no"] } }
-      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "date_no_year", "year_text", "total", "vat_amount", "seller_name", "seller_vat", "vat_numbers", "invoice_no", "unsure"] }
+      }, required: ["rotate_cw", "doc_type", "handwritten", "amount_in_words", "items", "more_items", "paid_to", "paid_for", "date", "hijri_date", "date_no_year", "year_text", "total", "vat_amount", "seller_name", "seller_vat", "vat_numbers", "invoice_no", "unsure"] }
     };
     const make = c => ({ ...c, api: G.getGenerativeModel(ai, { model: c.model,
       generationConfig: c.think ? { ...generationConfig, thinkingConfig: { thinkingLevel: c.think } } : generationConfig }, { timeout: c.timeout }) });
@@ -3523,6 +3548,7 @@ const AI_PROMPT = `Read this Saudi invoice, receipt or payment voucher photo (Ar
 - paid_to, paid_for: for a voucher only, who received the money (اصرفوا إلى السيد) and what for (وذلك مقابل), as written. Leave out words you cannot read. Never a phone number.
 - Handwritten Arabic digits: ٠ is a small dot, ٥ is a closed circle, ٢ and ٣ differ by one tooth, ٦ and ٩ face opposite ways. The date may be written outside its printed box, with a 2-digit year.
 - date: issue date in the Gregorian calendar as YYYY-MM-DD. Numeric dates in Saudi Arabia are normally day/month/year. If only a Hijri date is shown, use null. If the year is left blank (such as only the pre-printed "٢٠ م" with nothing added), use null.
+- hijri_date: only when the document shows no Gregorian date and a complete Hijri date is clearly written (such as 17/07/1448 or 17-7-1448 هـ): that Hijri date as YYYY-MM-DD, not converted. Otherwise null.
 - date_no_year: only when the Gregorian day and month are clearly written but the year is left blank: the date as MM-DD. Otherwise null, also when the day or the month is unclear.
 - year_text: only the digits of the Gregorian year exactly as they appear in the document (such as 2026, 26 or 6). null if the year is not written or not readable, or is only the pre-printed "٢٠". Never infer it.
 - total: final amount payable including VAT, in SAR, read from the digits. Not the cash tendered or the change.
@@ -3552,7 +3578,7 @@ async function aiReadInvoice(src) {
   let first = null, err = null;
   try { first = { ...await aiAsk(models.fast, img), weak: true }; }
   catch (e) { console.warn("AI fast", e); err = e; }
-  if (first && !first.handwritten && (first.date || first.date_no_year) && first.total > 0) return first;
+  if (first && !first.handwritten && (first.date || first.hijri_date || first.date_no_year) && first.total > 0) return first;
   const deg = Number(first && first.rotate_cw);
   const upright = [90, 180, 270].includes(deg) ? await Promise.all(img.map(b => rotateImage(b, deg))) : img;
   try { return await aiAskStrong(models.strong, upright); }
@@ -3599,7 +3625,9 @@ function checkAI(o) {
   const yearOk = real(d) && yt && yt !== "20" && d.slice(0, 4).endsWith(yt);
   const md = real(d) ? d.slice(5) : toLatinDigits(text(o.date_no_year));
   let dv = "";
-  if (yearOk) dv = d;
+  const hj = [toLatinDigits(text(o.hijri_date)), d].find(v => /^14[4-6]\d-\d{2}-\d{2}$/.test(v)), hg = hj && !(yearOk && d >= "2000") ? toGregorian(hj) : "";
+  if (hg) dv = hg;
+  else if (yearOk) dv = d;
   else if (/^\d{2}-\d{2}$/.test(md)) { // أقرب سنة ما تخلي التاريخ في المستقبل
     const y = Number(now.slice(0, 4));
     dv = (md <= now.slice(5) ? y : y - 1) + "-" + md;
@@ -3608,8 +3636,8 @@ function checkAI(o) {
   if (dv && dv < AI_MIN_DATE) out.tooOld = true; // قبل 2026: ما ينكتب تلقائي أبداً
   else if (dv && !(o.handwritten && dv > now)) {
     const age = (new Date(now) - new Date(dv)) / 864e5;
-    out.noYear = !yearOk; out.oldDate = age > 92;
-    out.date = { v: dv, ok: yearOk && !un.has("date") && dv <= now && age <= 92 };
+    out.noYear = !yearOk && !hg; out.oldDate = age > 92;
+    out.date = { v: dv, ok: yearOk && !hg && !un.has("date") && dv <= now && age <= 92 };
   }
   const total = r2(o.total), vat = o.vat_amount == null ? null : r2(o.vat_amount);
   const vatFits = vat > 0 && Math.abs(vat - vatPart(total)) <= 0.05;
@@ -4457,7 +4485,7 @@ $("cusFile").onchange = async function () {
 const cusErr = e => alert(e.code === "permission-denied" ? "تعذر الحفظ: ما عندك صلاحية." : "تعذر الحفظ: " + (e.message || e));
 $("cusSave").onclick = async function () {
   if (!isAdmin) return;
-  const d = $("cusDate").value, m = r2($("cusAmount").value), t = $("cusNote").value.trim();
+  const d = toGregorian($("cusDate").value), m = r2($("cusAmount").value), t = $("cusNote").value.trim();
   if (!d) return alert("اختر التاريخ"); if (!(m > 0)) return alert("اكتب المبلغ");
   if (window.GHGuard && !GHGuard.canWrite()) return;
   const btn = this, lbl = btn.textContent, old = cusEditId && cusRecs.find(x => x.id === cusEditId);
