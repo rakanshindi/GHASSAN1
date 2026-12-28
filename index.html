@@ -966,10 +966,6 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
         <input id="cusAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
       </div>
     </div>
-    <div class="field" id="cusApvBox">
-      <label>مين يعتمدها؟ *</label>
-      <select id="cusApv" class="req-select"></select>
-    </div>
     <div class="field">
       <label>الملاحظة</label>
       <textarea id="cusNote" rows="2"></textarea>
@@ -983,7 +979,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       <img id="cusPrev" alt="إيصال التحويل" style="display:none;max-width:100%;max-height:180px;margin:8px auto 0;border-radius:8px">
     </div>
     <div class="modal-footer">
-      <button class="btn green" id="cusSave" style="flex:1">إرسال للاعتماد</button>
+      <button class="btn green" id="cusSave" style="flex:1">حفظ</button>
       <button class="btn secondary" id="cusCancel">إلغاء</button>
     </div>
   </div>
@@ -1247,7 +1243,7 @@ function lgDesc(ops) {
       else if (t === "del" && !names) out.push(`حذف ${pName(id)} من العهدة`);
     } else if (c === CUS) {
       const o = cusRecs.find(x => x.id === id);
-      if (t === "set") { if (d.kind === "tr") out.push(`${o ? "عدّل وأعاد إرسال" : "أضاف"} ${cus(d)}، يعتمدها ${pName(d.apv)}${d.t ? "، " + d.t : ""}${o ? ` (كانت ${money(o.m)} إلى ${pName(o.to)})` : ""}`); }
+      if (t === "set") { if (d.kind === "tr") out.push(`${o ? "عدّل" : "أضاف"} ${cus(d)}${d.apv ? `، يعتمدها ${pName(d.apv)}` : "، بدون اعتماد"}${d.t ? "، " + d.t : ""}${o ? ` (كانت ${money(o.m)} إلى ${pName(o.to)})` : ""}`); }
       else if (t === "del") { if (o && o.src !== "inv") out.push(`حذف ${o.kind === "tr" ? cus(o) : `${o.kind === "in" ? "استلام عهدة" : "مصروف عهدة"} ${money(o.m)} على ${pName(o.pid)}${o.d ? " بتاريخ " + o.d : ""}`}${o.t ? "، " + o.t : ""}`); }
       else if (has("status")) out.push(`${d.status === "approved" ? "اعتمد" : "رفض"} ${o ? cus(o) : "عهدة"}${why(d.statusNote)}`);
       else if (has("ed") && o) { const L = [...(cents(o.m) !== cents(d.m) ? [`المبلغ من ${money(o.m)} إلى ${money(d.m)}`] : []), ...diff("التاريخ", o.d, d.d), ...diff("الملاحظة", o.t, d.t)]; if (L.length) out.push(`عدّل ${o.kind === "tr" ? cus(o) : "حركة عهدة على " + pName(o.pid)} — ${L.join("، ")}`); }
@@ -4515,8 +4511,9 @@ function cusTrCard(r) {
     <small>📅 ${escapeHTML(r.d)} · يعتمدها: ${escapeHTML(pName(r.apv))}</small>${r.t ? `<div>${escapeHTML(r.t)}</div>` : ""}
     <span class="st ${escapeHTML(r.status)}">${STATUS_TXT[r.status] || ""}</span>${r.statusNote ? `<span class="st-note">💬 ${escapeHTML(r.statusNote)}</span>` : ""}
     <div class="ac">${cusWaitingMe(r) ? `<button class="btn green sm" data-cus="decide" data-id="${r.id}">📝 اعتماد / رفض</button>` : ""}
+    ${isAdmin && !r.from && r.status === "pending" && !cusWaitingMe(r) ? `<button class="btn green sm" data-cus="drop" data-id="${r.id}">✅ تنزيلها بدون اعتماد</button>` : ""}
     ${r.hasImg ? `<button class="btn secondary sm" data-cus="img" data-id="${r.id}">🖼️ الإيصال</button>` : ""}
-    ${mineBy && r.status === "rejected" ? `<button class="btn blue sm" data-cus="resend" data-id="${r.id}">✏️ تعديل وإعادة إرسال</button>` : ""}
+    ${mineBy && r.status === "rejected" ? `<button class="btn blue sm" data-cus="resend" data-id="${r.id}">✏️ تعديل وحفظ</button>` : ""}
     ${mineBy || isAdmin ? `<button class="btn red sm" data-cus="del" data-id="${r.id}">حذف</button>` : ""}</div></div><div class="am">${money(r.m)}</div></div>`;
 }
 function cusRowHTML(x) {
@@ -4585,6 +4582,7 @@ $("cusView").addEventListener("click", async e => {
   else if (a === "inv") viewInvoiceImage(id);
   else if (a === "img" && r) cusViewImg(r);
   else if (a === "decide" && r) cusDecideOpen(r);
+  else if (a === "drop" && r && isAdmin) cusDrop(r);
   else if (a === "resend" && r) cusForm(r, "resend");
   else if (a === "edit" && r && isAdmin) cusForm(r, "edit");
   else if (a === "del" && r) cusDelete(r);
@@ -4612,7 +4610,7 @@ async function cusViewImg(r) {
   catch (_) { $("viewModalTitle").textContent = "تعذر تحميل الصورة، تأكد من الاتصال"; }
 }
 
-/* ---------- استلام عهدة من الشركة (للمدير): تنزل للشخص بعد الاعتماد وما تنخصم من أحد.
+/* ---------- استلام عهدة من الشركة (للمدير): تنزل للشخص على طول بدون اعتماد وما تنخصم من أحد.
    تنزيل العهدة من شخص لشخص يصير من "إرفاق جديد" ---------- */
 const cusOpts = (L, val) => `<option value="">— اختر الشخص —</option>` + L.map(p => `<option value="${escapeHTML(p)}"${p === val ? " selected" : ""}>${peopleMap[p]?.isAdmin ? "🛡️ " : "👤 "}${escapeHTML(pName(p))}</option>`).join("");
 const cusSortP = L => L.sort((a, b) => (b === "admin") - (a === "admin") || pName(a).localeCompare(pName(b), "ar"));
@@ -4620,15 +4618,14 @@ const cusTargets = () => cusSortP(Object.keys(peopleMap).filter(p => (peopleMap[
 function cusForm(r, mode) {
   cusEditId = r ? r.id : null; cusEditMode = mode || ""; cusBlob = null;
   const ed = mode === "edit";
-  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : r ? "✏️ تعديل وإعادة إرسال" : "💼 استلام عهدة من الشركة";
-  ["cusToBox", "cusApvBox", "cusImgBox"].forEach(k => $(k).style.display = ed ? "none" : "");
+  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : r ? "✏️ تعديل العهدة وحفظها" : "💼 استلام عهدة من الشركة";
+  ["cusToBox", "cusImgBox"].forEach(k => $(k).style.display = ed ? "none" : "");
   $("cusTo").innerHTML = cusOpts(cusTargets(), r?.to || "");
-  $("cusApv").innerHTML = cusOpts(cusSortP(Object.keys(peopleMap).filter(p => peopleMap[p].active !== false && p !== myPid())), r?.apv || "");
   $("cusDate").value = r ? r.d || "" : localDate(); $("cusAmount").value = r ? r.m : ""; $("cusNote").value = r ? r.t || "" : "";
   $("cusRej").style.display = mode === "resend" ? "" : "none"; $("cusRej").textContent = r?.statusNote ? "سبب الرفض: " + r.statusNote : "";
   $("cusPrev").style.display = "none"; $("cusPrev").removeAttribute("src");
   if (mode === "resend" && r.hasImg) cusImg(r).then(d => { if (d && cusEditId === r.id && !cusBlob) { $("cusPrev").src = d; $("cusPrev").style.display = "block"; } }).catch(() => {});
-  $("cusSave").textContent = ed ? "حفظ التعديل" : "إرسال للاعتماد";
+  $("cusSave").textContent = ed ? "حفظ التعديل" : "حفظ";
   $("cusModal").classList.add("open");
 }
 const cusFormClose = () => { $("cusModal").classList.remove("open"); cusEditId = null; cusBlob = null; };
@@ -4653,20 +4650,29 @@ $("cusSave").onclick = async function () {
     try { await updateDoc(doc(firestore, CUS, old.id), { d, m, t, ed: true }); cusFormClose(); } catch (e) { cusErr(e); } finally { btn.disabled = false; }
     return;
   }
-  const from = "", to = $("cusTo").value, apv = $("cusApv").value;
-  if (!to) return alert("اختر العهدة لمين"); if (!apv) return alert("اختر مين يعتمدها");
+  const from = "", to = $("cusTo").value;
+  if (!to) return alert("اختر العهدة لمين");
   if (!old && cusRecs.some(r => r.kind === "tr" && r.status !== "rejected" && r.from === from && r.to === to && r.d === d && cents(r.m) === cents(m)) &&
     !confirm("⚠️ فيه عهدة مسجلة لنفس الشخص بنفس المبلغ والتاريخ.\nتسجلها مرة ثانية؟")) return;
+  if (!confirm(`متأكد تحفظ العهدة؟\n\nالمبلغ: ${money(m)}\nمن: الشركة\nإلى: ${pName(to)}\nالتاريخ: ${d}\n\nتنزل في حسابه على طول بدون اعتماد.`)) return;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
-    const rec = { kind: "tr", from, to, apv, by: myPid(), pids: [...new Set([myPid(), from, to, apv].filter(Boolean))], d, m, t, status: "pending", statusNote: "", statusAt: Date.now(),
+    const rec = { kind: "tr", from, to, apv: "", by: myPid(), pids: [...new Set([myPid(), from, to].filter(Boolean))], d, m, t, status: "approved", statusNote: "", statusAt: Date.now(),
       hasImg: !!cusBlob || !!old?.hasImg, createdAt: old ? old.createdAt : Date.now() };
     const ref = old ? doc(firestore, CUS, old.id) : doc(collection(firestore, CUS)), b = writeBatch(firestore);
     if (cusBlob) { b.set(doc(firestore, CUS_IMG, ref.id), { data: await blobToDataURL(cusBlob) }); imgCache.delete("cus:" + ref.id); }
-    b.set(ref, rec); await b.commit(); notifyNow();
-    cusFormClose(); window.GHGuard && GHGuard.toast(`✅ انرسلت إلى ${pName(apv)} للاعتماد`, "ok");
+    b.set(ref, rec); await b.commit();
+    cusFormClose(); window.GHGuard && GHGuard.toast(`✅ نزلت العهدة في حساب ${pName(to)}`, "ok");
   } catch (e) { console.error(e); cusErr(e); } finally { btn.disabled = false; btn.textContent = lbl; }
 };
+// عهدة من الشركة كانت بانتظار الاعتماد: المدير ينزّلها على طول
+async function cusDrop(r) {
+  if (!isAdmin || r.kind !== "tr" || r.from || r.status !== "pending") return;
+  if (!confirm(`تنزيل العهدة بدون اعتماد؟\n\nالمبلغ: ${money(r.m)}\nمن: الشركة\nإلى: ${pName(r.to)}`)) return;
+  if (window.GHGuard && !GHGuard.canWrite()) return;
+  try { await updateDoc(doc(firestore, CUS, r.id), { status: "approved", statusNote: "", statusAt: Date.now() }); window.GHGuard && GHGuard.toast(`✅ نزلت العهدة في حساب ${pName(r.to)}`, "ok"); }
+  catch (e) { cusErr(e); }
+}
 async function cusDelete(r) {
   const tr = r.kind === "tr", own = tr && r.by === myPid() && r.status !== "approved";
   if (!isAdmin && !own) return;
