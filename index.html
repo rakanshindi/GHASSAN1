@@ -1146,7 +1146,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 </script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, getDocFromCache, setDoc, updateDoc, writeBatch, query, where, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1160,7 +1160,8 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// بدون نافذة دخول قوقل (ما نستخدمها): الآيفون كان ينتظرها قبل ما يفتح الحساب
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 // حفظ نسخة من البيانات في الجهاز: الموقع يفتح فوراً من النسخة المحفوظة، ويجيب من السيرفر الجديد فقط
 let firestore;
 try { firestore = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: 10 * 1024 * 1024 }) }); }
