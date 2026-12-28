@@ -155,6 +155,9 @@ th{background:var(--cream2);font-weight:800;color:var(--gold-d)}
 .modal{background:#fffdf7;border-radius:18px;width:100%;max-width:480px;max-height:92vh;overflow-y:auto;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,.25);border-top:5px solid var(--gold)}
 .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .modal-header h2{margin:0;font-size:18px;color:var(--gold-d)}
+.modal.log{max-width:720px;height:92vh}.lgh{display:flex;gap:8px;margin-bottom:8px}.lgh select{flex:1;min-width:0}
+.lgr{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;padding:9px 2px;border-bottom:1px solid #f0e6c8;font-size:14px;line-height:1.6}
+.lgr time{color:var(--muted);font-size:12px;direction:ltr;font-variant-numeric:tabular-nums}.lgr small{color:var(--muted);font-size:12px}.lgr span{flex:1 1 100%;white-space:pre-line;overflow-wrap:anywhere}
 .close-btn{background:var(--cream2);color:var(--ink);border-radius:50%;width:34px;height:34px;padding:0;font-size:18px}
 .field{margin-bottom:14px}
 .field label{display:block;font-weight:800;font-size:13px;margin-bottom:6px}
@@ -521,6 +524,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       <span id="currentUser" style="color:var(--muted);font-size:12px"></span>
       <span class="mini">
         <button class="btn secondary sm" id="meBtn" style="display:none">⚙️ حسابي</button>
+        <button class="btn secondary sm" id="logBtn" style="display:none" data-gh-safe title="سجل التعديلات" aria-label="سجل التعديلات">📜</button>
         <button class="btn secondary sm" id="logoutBtn">خروج</button>
       </span>
     </div>
@@ -622,6 +626,16 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 </div>
 
 <!-- نافذة: إرفاق جديد -->
+<div class="modal-backdrop" id="logModal">
+  <div class="modal log">
+    <div class="modal-header">
+      <h2>📜 سجل التعديلات</h2>
+      <button class="close-btn" id="closeLogBtn" data-gh-safe aria-label="إغلاق">✕</button>
+    </div>
+    <div class="lgh"><select id="logWho" class="select-input" aria-label="عرض تعديلات" data-gh-safe></select><button type="button" class="btn secondary sm" id="logRe" data-gh-safe>تحديث</button></div>
+    <div id="logBody"></div>
+  </div>
+</div>
 <div class="modal-backdrop" id="addModal">
   <div class="modal">
     <div class="modal-header">
@@ -1147,7 +1161,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, signInWithEmailAndPassword, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, onSnapshot, getDoc, getDocFromCache, setDoc, updateDoc, writeBatch, query, where, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc as fsAddDoc, deleteDoc as fsDeleteDoc, doc, onSnapshot, getDoc, getDocFromCache, getDocsFromServer, setDoc as fsSetDoc, updateDoc as fsUpdateDoc, writeBatch as fsWriteBatch, query, where, orderBy, limit, startAfter, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDvk_d5RB5pzbWcaqWUEa6V_I7qnAQwwRM",
@@ -1166,6 +1180,124 @@ const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, brow
 let firestore;
 try { firestore = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: 10 * 1024 * 1024 }) }); }
 catch (e) { console.warn("local cache off", e); firestore = getFirestore(app); }
+
+/* ---------- سجل التعديلات (يظهر للمدير الأساسي فقط) ----------
+ كل حفظ يمر من هنا، وبعد ما يأكده السيرفر ينكتب سطر: مين، متى، وايش سوى.
+ السطر ينحفظ في push_subs (مكان تسجيل جوالات الإشعارات) لأن صلاحياته تسمح بدون تغيير Firebase، ويتميز بـ lgAt وما فيه endpoint.
+ الأرقام السرية ما تنكتب فيه أبدا */
+const lgOwn = () => isAdmin && !empCode && !!auth.currentUser && !auth.currentUser.isAnonymous;
+function lgSend(m) {
+  const pid = myPid(); if (!m || !pid || !auth.currentUser) return;
+  const id = "log_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  fsSetDoc(doc(firestore, "push_subs", id), { pid, n: String(myEmpName || "").slice(0, 80), r: lgOwn() ? "owner" : isAdmin ? "admin" : "emp", m: String(m).slice(0, 3000), lgAt: serverTimestamp() }).catch(e => console.warn("log", e));
+}
+function lgWrap(ops, run) {
+  let m = ""; try { m = lgDesc(ops); } catch (e) { console.error("log", e); }
+  const p = run(); if (m) p.then(() => lgSend(m), () => {});
+  return p;
+}
+const addDoc = (c, d) => lgWrap([["set", c.path + "/", d]], () => fsAddDoc(c, d));
+const setDoc = (ref, d, o) => lgWrap([["set", ref.path, d]], () => o ? fsSetDoc(ref, d, o) : fsSetDoc(ref, d));
+const updateDoc = (ref, d) => lgWrap([["update", ref.path, d]], () => fsUpdateDoc(ref, d));
+const deleteDoc = ref => lgWrap([["del", ref.path]], () => fsDeleteDoc(ref));
+function writeBatch(db) {
+  const b = fsWriteBatch(db), ops = [];
+  return {
+    set(ref, d, o) { ops.push(["set", ref.path, d]); o ? b.set(ref, d, o) : b.set(ref, d); return this; },
+    update(ref, d) { ops.push(["update", ref.path, d]); b.update(ref, d); return this; },
+    delete(ref) { ops.push(["del", ref.path]); b.delete(ref); return this; },
+    commit: () => lgWrap(ops, () => b.commit())
+  };
+}
+let lgChg = null; // تغييرات الفاتورة من نافذة التعديل (قبل وبعد)
+// وصف العملية بالعربي. اللي يحفظه الموقع لحاله (مصغرات، مزامنة أسماء، إشعارات) ما ينكتب
+function lgDesc(ops) {
+  const out = [], n = { no: 0, proj: 0 }, S = x => JSON.stringify(x ?? null);
+  const inv = i => i ? `فاتورة ${money(i.amount)} (${itemTargets(i).join(" + ") || "بدون تصنيف"})${i.date ? " بتاريخ " + i.date : ""}` : "فاتورة";
+  const of = i => i && !isMine(i) ? `، رفعها ${empLabel(i)}` : "";
+  const cus = c => `عهدة ${money(c.m)} ${c.from ? "من " + pName(c.from) : "من الشركة"} إلى ${pName(c.to)}${c.d ? " بتاريخ " + c.d : ""}`;
+  const why = x => x ? `: ${x}` : "", diff = (k, a, b) => String(a ?? "") !== String(b ?? "") ? [`${k} من ${a || "فاضي"} إلى ${b || "فاضي"}`] : [];
+  const link = ops.find(([t, p]) => t === "del" && p.startsWith("people/")), names = ops.find(([t, p, d]) => t === "set" && p === CUS_META + "/move" && d.names);
+  for (const [t, path, d] of ops) {
+    const k = path.lastIndexOf("/"), c = path.slice(0, k), id = path.slice(k + 1), has = x => d && x in d;
+    if (c === "invoice_attachments") {
+      const i = attachments.find(a => a.id === id);
+      if (t === "set") out.push(`أضاف ${inv(d)}${d.vat ? "، شامل الضريبة" : ""}${d.reqName ? `، طلبها ${byName(d.reqName)}` : ""}${d.note ? `، ${d.note}` : ""}`);
+      else if (t === "del") out.push(`حذف ${inv(i)}${of(i)}${i?.note ? `، ${i.note}` : ""}`);
+      else if (has("ocr.invNo")) n.no++;
+      else if (has("amount")) { const L = lgChg || []; lgChg = null; if (L.length || has("resentAt")) out.push(`${has("resentAt") ? "عدّل وأعاد إرسال" : "عدّل"} ${inv(i)}${of(i)}${L.length ? " — " + L.join("، ") : ""}`); }
+      else if (has("status")) out.push(`${d.status === "approved" ? "اعتمد" : i?.status === "approved" ? "تراجع عن اعتماد ورفض" : "رفض"} ${inv(i)}${of(i)}${why(d.statusNote)}`);
+      else if (has("targets")) n.proj++;
+    } else if (c === "employees") {
+      const o = employeesData[id];
+      if (t === "del") { if (isAdmin && o && !lgMoved.has(o.pid || o.name)) out.push(`حذف حساب ${o.name || "موظف"}`); continue; }
+      if (t === "set") {
+        if (empCode && d.pid && d.pid === myPid()) { lgMoved.add(d.pid); out.push("غيّر رقمه السري"); continue; }
+        const w = d.pid && Object.values(employeesData).find(x => x.pid === d.pid);
+        if (w) { lgMoved.add(d.pid); out.push(["غيّر الرقم السري لـ " + (w.name || "موظف"), ...lgEmp(w, d, diff)].join("، ")); }
+        else if (isAdmin) out.push(`أضاف حساب ${d.name}${d.isAdmin ? " (مدير)" : ""}`);
+        continue;
+      }
+      if (has("name")) { const L = lgEmp(o || {}, d, diff); if (L.length) out.push(`عدّل حساب ${o?.name || d.name} — ${L.join("، ")}`); }
+      else if (has("phone")) out.push("غيّر رقم جواله" + (myEmpData.phone ? ` من ${myEmpData.phone}` : "") + ` إلى ${d.phone || "فاضي"}`);
+    } else if (c === "projects") {
+      if (t === "set") out.push(`أضاف مشروع ${d.name}`); else if (t === "del") out.push(`حذف مشروع ${projectsMap[id] || ""}`); else out.push(`غيّر اسم مشروع من ${projectsMap[id] || ""} إلى ${d.name}`);
+    } else if (c === "people") {
+      if (t === "set") { if (d.cus && d.man) out.push(`أضاف ${d.name} في العهدة`); }
+      else if (t === "del" && !names) out.push(`حذف ${pName(id)} من العهدة`);
+    } else if (c === CUS) {
+      const o = cusRecs.find(x => x.id === id);
+      if (t === "set") { if (d.kind === "tr") out.push(`${o ? "عدّل وأعاد إرسال" : "أضاف"} ${cus(d)}، يعتمدها ${pName(d.apv)}${d.t ? "، " + d.t : ""}${o ? ` (كانت ${money(o.m)} إلى ${pName(o.to)})` : ""}`); }
+      else if (t === "del") { if (o && o.src !== "inv") out.push(`حذف ${o.kind === "tr" ? cus(o) : `${o.kind === "in" ? "استلام عهدة" : "مصروف عهدة"} ${money(o.m)} على ${pName(o.pid)}${o.d ? " بتاريخ " + o.d : ""}`}${o.t ? "، " + o.t : ""}`); }
+      else if (has("status")) out.push(`${d.status === "approved" ? "اعتمد" : "رفض"} ${o ? cus(o) : "عهدة"}${why(d.statusNote)}`);
+      else if (has("ed") && o) { const L = [...(cents(o.m) !== cents(d.m) ? [`المبلغ من ${money(o.m)} إلى ${money(d.m)}`] : []), ...diff("التاريخ", o.d, d.d), ...diff("الملاحظة", o.t, d.t)]; if (L.length) out.push(`عدّل ${o.kind === "tr" ? cus(o) : "حركة عهدة على " + pName(o.pid)} — ${L.join("، ")}`); }
+    } else if (path === CUS_META + "/move" && d?.names) {
+      if (link) out.push(`ربط عهدة ${pName(link[1].slice(7))} بحساب ${pName(Object.values(d.names)[0])}`);
+      else out.push(...Object.entries(d.names).map(([a, b]) => `ربط مشروع عهدة ${a.slice(2)} بـ ${pName(b)}`));
+    } else if (path === CUS_META + "/state" && d?.hide) {
+      const a = cusState.hide || [], b = d.hide; if (S(a) === S(b)) continue;
+      out.push(...b.filter(x => !a.includes(x)).map(x => `حذف ${pName(x)} من قائمة العهدة (حركاته محفوظة)`), ...a.filter(x => !b.includes(x)).map(x => `رجّع ${pName(x)} لقائمة العهدة`));
+    }
+  }
+  if (n.no) out.push(n.no === 1 ? "سجل رقم فاتورة وحدة" : `سجل أرقام الفواتير لعدد ${n.no}`);
+  if (n.proj) out.push(`حدّث اسم المشروع في فواتير عددها ${n.proj}`);
+  return out.length > 25 ? out.slice(0, 25).join("\n") + `\nو ${out.length - 25} عملية ثانية بنفس الوقت` : out.join("\n");
+}
+const lgMoved = new Set(); // اللي تغير رقمهم السري الحين: حذف الرقم القديم مو حذف حساب
+const lgEmp = (o, d, diff) => [...diff("الاسم", o.name, d.name), ...diff("الجوال", o.phone, d.phone), ...((o.isAdmin === true) !== (d.isAdmin === true) ? [d.isAdmin ? "صار مدير" : "انشالت منه صلاحية المدير"] : [])];
+// الدخول: مرة وحدة كل نص ساعة لكل حساب على الجهاز
+const lgDev = () => /iPhone|iPod/.test(navigator.userAgent) ? "آيفون" : /iPad/.test(navigator.userAgent) ? "آيباد" : /Android/.test(navigator.userAgent) ? "جوال أندرويد" : "كمبيوتر";
+let lgNew = false, lgVT = 0;
+function lgVisit(tries = 0) {
+  clearTimeout(lgVT); if (!auth.currentUser || $("app").style.display === "none") return;
+  const pid = myPid(); if (!pid) { if (tries < 20) lgVT = setTimeout(() => lgVisit(tries + 1), 1500); return; } // أول دخول: ننتظر رقمه الثابت
+  const k = "ghLgV_" + pid; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 18e5) return; localStorage.setItem(k, Date.now()); } catch (e) {}
+  lgSend((lgNew ? "سجل حساب جديد ودخل أول مرة من " : "دخل الموقع من ") + lgDev()); lgNew = false;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lgVisit(); });
+/* نافذة السجل */
+const LG_N = 100, LG_R = { owner: "المدير الأساسي", admin: "مدير", emp: "موظف" };
+let lgRows = null, lgLast = null, lgMore = false, lgBusy = false, lgErr = "", lgF = "";
+const lgTime = ms => { const d = new Date(ms), p = x => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const lgName = x => x.pid === "admin" ? ADMIN_NAME : peopleMap[x.pid]?.name || x.n || "بدون اسم";
+async function lgLoad(more) {
+  if (lgBusy || !lgOwn()) return;
+  lgBusy = true; lgErr = ""; if (!more) { lgRows = null; lgLast = null; lgMore = false; } lgPaint();
+  try {
+    const s = await getDocsFromServer(query(collection(firestore, "push_subs"), orderBy("lgAt", "desc"), ...(more && lgLast ? [startAfter(lgLast)] : []), limit(LG_N)));
+    if (!lgOwn()) return;
+    lgLast = s.docs[s.docs.length - 1] || lgLast; lgMore = s.size === LG_N;
+    lgRows = [...(more ? lgRows || [] : []), ...s.docs.map(d => ({ ...d.data(), ms: d.data().lgAt?.toMillis?.() || 0 }))];
+  } catch (e) { console.error("log", e); lgErr = e.code === "resource-exhausted" ? "خلص حد Firebase اليومي، جرب بكرة" : e.code === "permission-denied" ? "السيرفر ما سمح بعرض السجل" : "تعذر تحميل السجل، تأكد من النت"; }
+  finally { lgBusy = false; lgPaint(); }
+}
+function lgPaint() {
+  const all = lgRows || [], who = [...new Set(all.map(lgName))], L = lgF ? all.filter(x => lgName(x) === lgF) : all;
+  $("logWho").innerHTML = `<option value="">الكل</option>` + [...new Set([...who, ...(lgF ? [lgF] : [])])].map(x => `<option${x === lgF ? " selected" : ""}>${escapeHTML(x)}</option>`).join("");
+  $("logBody").innerHTML = (lgErr ? `<div class="empty">${lgErr}</div>` : "") + L.map(x => `<div class="lgr"><time>${lgTime(x.ms)}</time><b>${escapeHTML(lgName(x))}</b><small>(${LG_R[x.r] || "موظف"})</small><span>${escapeHTML(x.m)}</span></div>`).join("") +
+    (lgBusy ? `<div class="empty">جاري التحميل…</div>` : !L.length && !lgErr ? `<div class="empty">ما فيه حركات مسجلة إلى الآن. أي دخول أو إضافة أو تعديل من الآن يظهر هنا.</div>` : "") +
+    (lgMore && !lgBusy ? `<button type="button" class="btn secondary" id="logMore" data-gh-safe style="width:100%;margin-top:10px">عرض الأقدم ▼</button>` : "");
+}
 
 let attachments = [];
 let unsubscribe = null;
@@ -1204,6 +1336,11 @@ let invJob = null, editInvJob = null; // قراءة رقم الفاتورة با
 let apvId = null, apvUndo = false; // apvUndo: المدير يتراجع عن اعتماد فاتورة ويرفضها
 
 const $ = id => document.getElementById(id);
+$("logBtn").onclick = () => { if (!lgOwn()) return; lgF = ""; $("logModal").classList.add("open"); lgLoad(); };
+$("closeLogBtn").onclick = () => $("logModal").classList.remove("open");
+$("logRe").onclick = () => lgLoad();
+$("logWho").onchange = e => { lgF = e.target.value; lgPaint(); };
+$("logBody").addEventListener("click", e => { if (e.target.closest("#logMore")) lgLoad(true); });
 const money = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
 const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" }[m]));
 const localDate = () => new Date().toLocaleDateString("en-CA");
@@ -1530,7 +1667,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 // للمدير: علامة 🔔 / 🔕 جنب كل موظف
 function listenToPushSubs() {
   if (pushSubsUnsub) pushSubsUnsub();
-  pushSubsUnsub = onSnapshot(collection(firestore, "push_subs"), snap => {
+  pushSubsUnsub = onSnapshot(query(collection(firestore, "push_subs"), where("endpoint", ">", "")), snap => {
     pushPids = new Set(snap.docs.map(d => d.data().pid).filter(Boolean));
     renderEmployees();
   }, err => console.error("push_subs", err));
@@ -1546,6 +1683,7 @@ function showLogin() { hideBoot(); $("loginScreen").style.display = "block"; $("
 function showError(msg) { const e = $("loginError"); e.textContent = msg; e.style.display = "block"; }
 
 function stopListeners() {
+  lgRows = lgLast = null; lgMore = false; lgF = ""; clearTimeout(lgVT); $("logModal").classList.remove("open"); $("logBody").innerHTML = "";
   attFresh = false; cusStop();
   [unsubscribe, empUnsub, projUnsub, selfUnsub, peopleUnsub, pushSubsUnsub].forEach(u => { if (u) u(); });
   unsubscribe = empUnsub = projUnsub = selfUnsub = peopleUnsub = pushSubsUnsub = null;
@@ -1560,6 +1698,7 @@ function applyRole(admin, code) {
   isAdmin = admin;
   empCode = code || null;
   $("meBtn").style.display = code ? "" : "none";
+  $("logBtn").style.display = lgOwn() ? "" : "none";
   clearFilters();
   $("moreBox").classList.remove("open"); $("moreBtn").setAttribute("aria-expanded", "false");
   $("moreBtn").closest(".toolbar").classList.toggle("emp", !admin);
@@ -1597,6 +1736,7 @@ function enterApp(user, code, emp) {
   listenToPeople();
   applyRole(isEmail || emp?.isAdmin === true, isEmail ? null : code);
   setTimeout(checkPush, 300);
+  lgNew = !isEmail && emp?.selfRegistered === true && !emp.pid; setTimeout(lgVisit, 1500);
   if (!isEmail) {
     ensureMyPerson(code);
     selfUnsub = onSnapshot(doc(firestore, "employees", code), snap => {
@@ -3157,6 +3297,7 @@ $("saveEditBtn").onclick = async function() {
   // التعديل ينطبق على الجدول فوراً، وتأكيد السيرفر يجي بالخلفية بدون ما تعلق النافذة
   let p;
   try {
+    lgChg = chg.filter(x => x.startsWith("•")).map(x => x.slice(2));
     p = updateDoc(doc(firestore, "invoice_attachments", editingId), upd);
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
@@ -3239,12 +3380,12 @@ const IS_MOB = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigat
 async function saveOrShare(blob, fname) {
   const file = new File([blob], fname, { type: blob.type });
   if (IS_MOB && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: fname }); return; }
+    try { await navigator.share({ files: [file], title: fname }); lgSend("نزّل أو شارك ملف: " + fname); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a"); a.href = url; a.download = fname;
-  document.body.appendChild(a); a.click(); a.remove();
+  document.body.appendChild(a); a.click(); a.remove(); lgSend("نزّل ملف: " + fname);
   setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
 const dataUrlToBlob = d => { const [h, b] = d.split(","); const m = (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg";
@@ -3297,7 +3438,7 @@ const closeViewModal = () => $("viewImageModal").classList.remove("open");
 $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
-const allModals = [addModal, $("fileReadyModal"), $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal"), $("cusModal"), $("cusApvModal"), $("cusPdfModal"), $("cusMoveModal")];
+const allModals = [$("logModal"), addModal, $("fileReadyModal"), $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal"), $("cusModal"), $("cusApvModal"), $("cusPdfModal"), $("cusMoveModal")];
 allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
@@ -3894,7 +4035,7 @@ $("vatExportBtn").onclick = async function() {
     link.download = `اكسل_الضريبة_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
-    link.remove();
+    link.remove(); lgSend("نزّل ملف: " + link.download);
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   } catch (e) {
     console.error(e);
@@ -4099,7 +4240,7 @@ $("exportBtn").onclick = async function() {
     link.download = `ارشيف_الفواتير_${(isAdmin && !filterEmp.size && !filterProj.size && !vatPartLbl && !stLbl && !addLbl) ? "الكل" : fileLbl}_${localDate()}.xlsx`;
     document.body.appendChild(link);
     link.click();
-    link.remove();
+    link.remove(); lgSend("نزّل ملف: " + link.download);
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
   } catch (e) {
     console.error(e);

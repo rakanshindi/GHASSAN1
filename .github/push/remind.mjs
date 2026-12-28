@@ -76,7 +76,8 @@ const cusPid = {};
 cusPending.forEach(d => { const p = d.get("apv"); if (p) cusPid[p] = (cusPid[p] || 0) + 1; });
 console.log("عهد بانتظار الاعتماد:", cusPending.size);
 
-const subs = await db.collection("push_subs").get();
+// الأجهزة فقط: سطور سجل التعديلات محفوظة هنا كمان وما فيها endpoint
+const subs = await db.collection("push_subs").where("endpoint", ">", "").get();
 // السجل عام، فنكتب أعداد فقط بدون أسماء
 const subPids = new Set(subs.docs.map(d => d.get("pid")).filter(Boolean));
 console.log("أجهزة مسجّلة:", subs.size, "— أشخاص مسجّلين:", subPids.size,
