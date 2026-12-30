@@ -2854,16 +2854,21 @@ const IMG_COL = "invoice_images";
 const hasImage = it => !!(it && (it.imageUrl || it.hasImg));
 const thumbOf = it => (it && (it.thumb || it.imageUrl)) || "";
 const imgCache = new Map();
+// الصورة المحفوظة بالجهاز ما تنعرض إلا إذا كانت نفس صورة الفاتورة الحالية (imgLen يتغير مع كل صورة جديدة)
+const imgFresh = (it, data) => !!data && (!it.imgLen || data.length === it.imgLen);
+const cachedImage = it => { const d = imgCache.get(it.id); return imgFresh(it, d) ? d : ""; };
 async function getImage(it) {
   if (!it) return "";
   if (it.imageUrl) return it.imageUrl;
   if (!it.hasImg) return "";
-  if (imgCache.has(it.id)) return imgCache.get(it.id);
+  const mem = cachedImage(it);
+  if (mem) return mem;
   const r = doc(firestore, IMG_COL, it.id);
   let s = null;
   try { s = await getDocFromCache(r); } catch (_) {}   // من نسخة الجوال أول (فوري)
-  if (!s || !s.exists()) s = await getDoc(r);
+  if (!s || !s.exists() || !imgFresh(it, s.data().data)) s = await getDoc(r); // ما فيه نسخة، أو تغيّرت الصورة
   const data = s.exists() ? (s.data().data || "") : "";
+  if (data && !imgFresh(it, data) && s.metadata.fromCache) throw new Error("الصورة الجديدة ما تحمّلت، تأكد من الإنترنت"); // بدون نت: لا نعرض القديمة
   if (data) {
     imgCache.set(it.id, data);
     if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
@@ -3413,7 +3418,7 @@ async function viewInvoiceImage(id, title) {
   if (!it) return;
   const my = ++viewReq, ttl = title || itemTargets(it).join(" + ");
   viewName = `فاتورة_${itemTargets(it).join("+") || "بدون"}_${it.date || localDate()}.jpg`.replace(/[\\/:*?"<>|]/g, "-");
-  const cached = it.imageUrl || imgCache.get(it.id);
+  const cached = it.imageUrl || cachedImage(it);
   openImageViewer(cached || thumbOf(it), ttl, !!cached);
   if (cached) return;
   $("viewModalTitle").textContent = "⏳ جاري تحميل الصورة...";
