@@ -287,7 +287,6 @@ input[type=date]{min-width:0;width:100%}
 .row2 .field input{height:36px !important;padding:4px 8px !important;font-size:calc(16px / var(--zf,1)) !important;text-align:center;line-height:1.2;width:100%;min-width:0;max-width:100%;display:block}
 .row2 input[type=date]{-webkit-appearance:none;appearance:none;background:#fff;min-height:36px}
 .row2 input[type=date]::-webkit-date-and-time-value{text-align:center;min-height:1.2em;margin:0}
-.row2 input[type=number]{-moz-appearance:textfield}
 .split-box{display:none;margin-top:8px;background:var(--cream2);border:1px dashed var(--gold);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;color:var(--ink)}
 .split-box .split-title{color:var(--gold-d);margin-bottom:4px}
 .split-box .split-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0}
@@ -605,7 +604,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
         <button class="btn secondary sm" id="dupBtn" style="display:none">🔎 المكرر</button>
       </div>
       <button type="button" class="btn secondary sm" id="clrBtn" style="display:none">✖ مسح الفلاتر</button>
-      <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث باسم المشروع، رقم العمارة، أو الملاحظة...">
+      <input type="text" id="searchInput" class="search-input" placeholder="🔍 ابحث بالمشروع أو المبلغ أو البائع أو الملاحظة">
     </div>
     <div id="speedStatus" style="display:none;margin:8px 0;padding:8px 12px;border-radius:10px;background:#fbf5e6;border:1px solid #e6d3a3;color:#8a6414;font-weight:700;font-size:13px;text-align:center"></div>
     <div class="table-wrap">
@@ -682,7 +681,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       </div>
       <div class="field">
         <label>المبلغ (ر.س) *</label>
-        <input id="attAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+        <input id="attAmount" type="text" inputmode="decimal" autocomplete="off" data-num placeholder="0.00">
       </div>
     </div>
 
@@ -773,7 +772,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       </div>
       <div class="field">
         <label>المبلغ (ر.س) *</label>
-        <input id="editAmount" type="number" inputmode="decimal" min="0" step="0.01">
+        <input id="editAmount" type="text" inputmode="decimal" autocomplete="off" data-num>
       </div>
     </div>
     <div class="field">
@@ -963,7 +962,7 @@ tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
       </div>
       <div class="field">
         <label>المبلغ (ر.س) *</label>
-        <input id="cusAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+        <input id="cusAmount" type="text" inputmode="decimal" autocomplete="off" data-num placeholder="0.00">
       </div>
     </div>
     <div class="field">
@@ -1340,6 +1339,16 @@ $("logBody").addEventListener("click", e => { if (e.target.closest("#logMore")) 
 const money = n => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " ر.س";
 const escapeHTML = v => String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" }[m]));
 const localDate = () => new Date().toLocaleDateString("en-CA");
+// البحث: ما يفرق بين أ وا، ة وه، ى وي، والأرقام العربية، والمسافات
+const nzQ = v => toLatinDigits(v).toLowerCase().replace(/[\u064B-\u0652\u0640\u200e\u200f]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/\s+/g, " ").trim();
+function hitQ(txt, q) { const x = nzQ(txt), k = nzQ(q); return k.split(" ").every(w => x.includes(w)) || x.replace(/ /g, "").includes(k.replace(/ /g, "")); }
+// المبلغ من أوله، والأرقام الطويلة (الضريبي والفاتورة) من 4 خانات عشان ما تطلع نتايج مالها دخل
+function hitInv(i, q) {
+  const o = ocrOf(i), n = nzQ(q).replace(/(\d),(?=\d{3})/g, "$1").replace(/ر\.?س|ريال/g, "").trim();
+  if (/^\d+(\.\d*)?$/.test(n)) { if (String(Number(i.amount) || 0).startsWith(n) || (Number(i.amount) || 0).toFixed(2) === n) return true; if (n.length >= 4 && ((o && String(o.vatNo || "").includes(n)) || (isAdmin && nzQ(invNoOf(i)).includes(n)))) return true; }
+  else if (isAdmin && n.length >= 4 && nzQ(invNoOf(i)).includes(n)) return true;
+  return hitQ([itemTargets(i).join(" + "), i.note, i.date, empLabel(i), reqLabel(i), o && o.seller].filter(Boolean).join(" | "), q);
+}
 const CODE_RE = /^[A-Za-z0-9_-]+$/;
 const itemTargets = i => (Array.isArray(i.targets) && i.targets.length) ? i.targets : (i.target ? [i.target] : []);
 // تقسيم المبلغ بالتساوي (الباقي يضاف لآخر مشروع حتى يبقى المجموع صحيحاً)
@@ -1404,6 +1413,18 @@ function readSeller(k) {
   document.querySelectorAll(`input[name="${k}Vat"]`).forEach(r => r.addEventListener("change", () => { renderVatInfo(k); showSellerBox(k); }));
   $(k === "att" ? "attAmount" : "editAmount").addEventListener("input", () => renderVatInfo(k));
 });
+/* خانات المبلغ: الأرقام العربية تتحول، وما ينكتب إلا أرقام ونقطة */
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function numClean(v, typed) {
+  let x = toLatinDigits(v).replace(/٫/g, ".");
+  if (typed && IOS) x = x.replace(/[,،]/g, "."); // لوحة الآيفون فيها فاصلة وحدة، وهي الفاصلة العشرية
+  x = x.replace(/[^\d.]/g, ""); const k = x.indexOf("."); return k < 0 ? x : x.slice(0, k + 1) + x.slice(k + 1).replace(/\./g, "");
+}
+document.addEventListener("input", e => {
+  const t = e.target; if (!t.matches?.("input[data-num]")) return;
+  const v = numClean(t.value, e.inputType === "insertText" && /^[,،]$/.test(e.data || "")); if (v === t.value) return;
+  const end = t.value.length - (t.selectionEnd ?? t.value.length); t.value = v; try { const c = Math.max(0, v.length - end); t.setSelectionRange(c, c); } catch (_) {}
+}, true);
 const ADMIN_NAME = "راكان"; // اسم المدير (الدخول بالإيميل)
 const byName = n => (n === "المدير" ? ADMIN_NAME : n);
 const empLabel = i => (!i.empCode || i.empCode === "admin") ? ADMIN_NAME : (employeesMap[i.empCode] || (i.empCode === empCode && myEmpName) || i.empName || i.empCode);
@@ -1839,23 +1860,28 @@ async function registerEmployee() {
 $("regBtn").onclick = registerEmployee;
 ["regName", "regPhone", "regPin"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") registerEmployee(); }));
 
+// انقطاع النت ما يطلع كأنه رقم غلط
+const NET_MSG = "ما فيه اتصال بالإنترنت أو النت ضعيف، جرب مرة ثانية.";
+const isNetErr = e => navigator.onLine === false || /network|unavailable|deadline|timeout/i.test(String(e?.code || e?.message || ""));
+const inTime = (p, ms = 20000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 async function empLogin() {
-  const code = $("empCodeInput").value.trim();
+  const code = toLatinDigits($("empCodeInput").value).trim();
   const btn = $("empLoginBtn");
   if (!code) { showError("أدخل رقمك السري."); return; }
   if (!CODE_RE.test(code)) { showError("الرقم السري غير صحيح."); return; }
+  if (navigator.onLine === false) { showError(NET_MSG); return; }
   btn.disabled = true; btn.textContent = "جاري الدخول...";
   loggingIn = true;
   try {
-    const cred = await signInAnonymously(auth);
+    const cred = await inTime(signInAnonymously(auth));
     try {
-      await setDoc(doc(firestore, "sessions", cred.user.uid), { code, createdAt: Date.now() });
+      await inTime(setDoc(doc(firestore, "sessions", cred.user.uid), { code, createdAt: Date.now() }));
     } catch (e) {
       await signOut(auth);
-      showError("الرقم السري غير صحيح.");
+      showError(isNetErr(e) ? NET_MSG : "الرقم السري غير صحيح.");
       return;
     }
-    const esnap = await getDoc(doc(firestore, "employees", code));
+    const esnap = await inTime(getDoc(doc(firestore, "employees", code)));
     $("loginError").style.display = "none";
     loggingIn = false;
     enterApp(cred.user, code, esnap.exists() ? esnap.data() : {});
@@ -1863,7 +1889,7 @@ async function empLogin() {
     console.error(e);
     showError(e.code === "auth/admin-restricted-operation"
       ? "فعّل Anonymous في Firebase Authentication."
-      : "تعذر الدخول: " + e.message);
+      : isNetErr(e) ? NET_MSG : "تعذر الدخول: " + e.message);
   } finally {
     loggingIn = false;
     btn.disabled = false; btn.textContent = "دخول";
@@ -1881,13 +1907,13 @@ async function adminLogin() {
   try {
     await signInWithEmailAndPassword(auth, email, pass);
     $("loginError").style.display = "none";
-  } catch (e) { showError("بيانات الدخول غير صحيحة."); }
+  } catch (e) { showError(isNetErr(e) ? NET_MSG : /too-many/.test(e.code || "") ? "محاولات كثيرة، انتظر شوي وجرب مرة ثانية." : "بيانات الدخول غير صحيحة."); }
   finally { btn.disabled = false; btn.textContent = "دخول"; }
 }
 $("loginButton").onclick = adminLogin;
 $("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
 $("loginEmail").addEventListener("keydown", e => { if (e.key === "Enter") adminLogin(); });
-$("logoutBtn").onclick = () => signOut(auth);
+$("logoutBtn").onclick = () => { if (confirm("تسجيل الخروج من الموقع؟")) signOut(auth); };
 
 /* ---------- الموظفون (مدير) ---------- */
 function listenToEmployees() {
@@ -2110,7 +2136,7 @@ $("closeEmpModalBtn").onclick = () => $("empModal").classList.remove("open");
 
 $("addEmpBtn").onclick = async () => {
   if (!isAdmin) return;
-  const code = $("newEmpCode").value.trim();
+  const code = toLatinDigits($("newEmpCode").value).trim();
   const name = $("newEmpName").value.trim();
   if (!CODE_RE.test(code)) { alert("الرقم السري: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
   if (!name) { alert("أدخل اسم الموظف"); return; }
@@ -2119,10 +2145,12 @@ $("addEmpBtn").onclick = async () => {
   if (phone && !/^05\d{8}$/.test(phone)) { alert("رقم الجوال غير صحيح، اكتبه بهذا الشكل: 05xxxxxxxx"); return; }
   try {
     await setDoc(doc(firestore, "employees", code), { name, phone, isAdmin: $("newEmpAdmin").checked, createdAt: Date.now() });
-    $("newEmpCode").value = ""; $("newEmpName").value = ""; $("newEmpPhone").value = ""; $("newEmpAdmin").checked = false;
+    $("newEmpCode").value = ""; $("newEmpName").value = ""; $("newEmpPhone").value = ""; $("newEmpAdmin").checked = false; delete $("empModal").dataset.dirty;
   } catch (e) { alert("حدث خطأ: " + e.message); }
 };
 
+// كل فواتير الموظف من السيرفر مباشرة، عشان ما تبقى فاتورة ما تحمّلت على رقمه القديم
+const invsOf = async code => (await getDocsFromServer(query(collection(firestore, "invoice_attachments"), where("empCode", "==", code)))).docs.map(d => ({ id: d.id }));
 async function batchUpdate(items, makeData) {
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(firestore);
@@ -2146,14 +2174,18 @@ $("empList").addEventListener("click", async e => {
   }
   if (del) {
     const code = del.dataset.empdel;
-    if (!confirm("حذف الموظف؟ لن يستطيع الدخول بعدها، ويبقى اسمه ظاهراً في فواتيره القديمة.")) return;
+    if (!attFresh) { alert("البيانات لسه تتحمل، انتظر لحظات وجرّب مرة ثانية"); return; }
+    const name = employeesMap[code] || "", pid = employeesData[code]?.pid || "";
+    const wI = pid ? attachments.filter(a => a.status === "pending" && a.reqPid === pid).length : 0, wC = pid ? cusRecs.filter(r => r.kind === "tr" && r.status === "pending" && r.apv === pid).length : 0;
+    const cntW = (n, a, b, c) => n === 1 ? a : n === 2 ? b : n + " " + c;
+    const wait = [wI && cntW(wI, "فاتورة وحدة", "فاتورتين", "فواتير"), wC && cntW(wC, "عهدة وحدة", "عهدتين", "عهد")].filter(Boolean).join(" و");
+    if (!confirm((wait ? `⚠️ ${name || "الموظف"} عليه ${wait} بانتظار اعتماده. لو حذفته تبقى معلقة وما أحد يعتمدها.\nالأفضل تلغي وتفتح تعديل الفاتورة وتغير «مين طلبها» لشخص ثاني أول.\n\n` : "") + "حذف الموظف؟ لن يستطيع الدخول بعدها، ويبقى اسمه ظاهراً في فواتيره القديمة.")) return;
     try {
-      if (!attFresh) { alert("البيانات لسه تتحمل، انتظر لحظات وجرّب مرة ثانية"); return; }
-      const name = employeesMap[code] || "", pid = employeesData[code]?.pid || "";
-      const mine = attachments.filter(a => a.empCode === code);
+      const mine = await invsOf(code);
       // نثبّت رقم الشخص في فواتيره، عشان ما تنتقل مصاريفه لحساب جديد بنفس الاسم
-      const keep = { ...(name ? { empName: name } : {}), ...(pid ? { empPid: pid } : {}) };
-      if (mine.length && Object.keys(keep).length) await batchUpdate(mine, () => keep);
+      // ونفصلها عن رقمه السري: لو أخذه شخص جديد ما يشوف فواتير القديم. العلامة # ما تنقبل في الأرقام السرية
+      const keep = { empCode: "#" + (pid || newPid()), ...(name ? { empName: name } : {}), ...(pid ? { empPid: pid } : {}) };
+      if (mine.length) await batchUpdate(mine, () => keep);
       await deleteDoc(doc(firestore, "employees", code));
     } catch (err) { alert("حدث خطأ: " + err.message); }
   }
@@ -2166,7 +2198,7 @@ $("cancelEmpEditBtn").onclick = closeEmpEdit;
 $("saveEmpEditBtn").onclick = async function() {
   if (!isAdmin || !editingEmpOld) return;
   const oldCode = editingEmpOld;
-  const newCode = $("editEmpCode").value.trim();
+  const newCode = toLatinDigits($("editEmpCode").value).trim();
   const name = $("editEmpName").value.trim();
   const adminFlag = $("editEmpAdmin").checked;
   if (!CODE_RE.test(newCode)) { alert("الرقم السري: أرقام أو حروف إنجليزية فقط بدون مسافات"); return; }
@@ -2185,9 +2217,8 @@ $("saveEmpEditBtn").onclick = async function() {
     if (newCode === oldCode) {
       await updateDoc(doc(firestore, "employees", oldCode), { name, phone, isAdmin: adminFlag });
     } else {
-      const keep = employeesData[oldCode] || {};
+      const keep = employeesData[oldCode] || {}, mine = await invsOf(oldCode);
       await setDoc(doc(firestore, "employees", newCode), { name, phone, isAdmin: adminFlag, createdAt: keep.createdAt || Date.now(), ...(keep.pid ? { pid: keep.pid } : {}) });
-      const mine = attachments.filter(a => a.empCode === oldCode);
       await batchUpdate(mine, () => ({ empCode: newCode }));
       await deleteDoc(doc(firestore, "employees", oldCode));
       if (filterEmp.has(oldCode)) { filterEmp.delete(oldCode); filterEmp.add(newCode); }
@@ -2235,9 +2266,9 @@ $("saveMeBtn").onclick = async function() {
       try { taken = (await getDoc(doc(firestore, "employees", pin))).exists(); } catch (_) {}
       if (taken) { alert("هذا الرقم السري مستخدم، اختر رقماً آخر"); return; }
       changingPin = true;
+      mine = await invsOf(old);
       await setDoc(doc(firestore, "employees", pin), { ...myEmpData, phone, createdAt: myEmpData.createdAt || Date.now() });
       created = true;
-      mine = attachments.filter(a => a.empCode === old);
       await batchUpdate(mine, () => ({ empCode: pin }));
       moved = true;
       // نوقف المستمعين أولاً حتى لا يخرجنا مستمع الحساب قبل اكتمال حذف الرقم القديم
@@ -2308,7 +2339,7 @@ async function addProject() {
   if (projNameExists(name)) { alert("هذا المشروع موجود من قبل"); return; }
   try {
     await addDoc(collection(firestore, "projects"), { name, createdAt: Date.now() });
-    $("newProjName").value = "";
+    $("newProjName").value = ""; delete $("projModal").dataset.dirty;
   } catch (e) { alert("حدث خطأ: " + e.message); }
 }
 $("addProjBtn").onclick = addProject;
@@ -2349,13 +2380,13 @@ const splitMan = { add: {}, edit: {} }; // مبالغ معدّلة يدوياً:
 function renderPicker(key) {
   const root = $(key + "Picker");
   const set = pickers[key];
-  const q = root.querySelector(".picker-search").value.trim().toLowerCase();
+  const q = root.querySelector(".picker-search").value.trim();
   root.querySelector(".chips").innerHTML = [...set].map(n =>
     `<span class="tag">${escapeHTML(n)} <b data-rm="${escapeHTML(n)}">✕</b></span>`).join("");
   const cusL = cusPickList(key);
   const names = [...new Set([...Object.values(projectsMap), ...Object.keys(cusL), ...set])].filter(n => n && cusShowProj(key, cusL, n))
     .sort((x, y) => !!cusOwner(x) - !!cusOwner(y) || x.localeCompare(y, "ar"))
-    .filter(n => n.toLowerCase().includes(q));
+    .filter(n => !q || hitQ(n, q));
   const sepAt = names.findIndex(n => cusOwner(n));
   const list = root.querySelector(".picker-list");
   if (!Object.keys(projectsMap).length && !set.size && !names.length && !q) {
@@ -2397,7 +2428,7 @@ function renderSplit(key) {
   if (pickers[key].size < 2 || !(amount > 0)) { box.style.display = "none"; box.innerHTML = ""; return; }
   const { names, res } = computeSplit(key);
   box.innerHTML = `<div class="split-title">💰 يُقسم المبلغ بالتساوي، ويمكنك تعديل مبلغ كل تصنيف:</div>` +
-    names.map(n => `<div class="split-line"><span>${escapeHTML(n)}</span><input type="number" inputmode="decimal" min="0" step="0.01" data-split="${escapeHTML(n)}" value="${res[n].toFixed(2)}"></div>`).join("") +
+    names.map(n => `<div class="split-line"><span>${escapeHTML(n)}</span><input type="text" inputmode="decimal" autocomplete="off" data-num data-split="${escapeHTML(n)}" value="${res[n].toFixed(2)}"></div>`).join("") +
     `<div class="split-status"></div><button type="button" class="btn secondary sm" data-splitreset="1" style="margin-top:6px">إعادة التقسيم بالتساوي</button>`;
   box.style.display = "block";
   splitStatus(key);
@@ -2522,18 +2553,11 @@ function getFiltered() {
     const key = i => (i.date || "") + "|" + Math.round((Number(i.amount) || 0) * 100);
     const cnt = {}; attachments.forEach(i => { const k = key(i); cnt[k] = (cnt[k] || 0) + 1; });
     list = list.filter(i => cnt[key(i)] > 1).sort((a, b) => key(a).localeCompare(key(b)) || (a.createdAt || 0) - (b.createdAt || 0));
-    const q2 = $("searchInput").value.trim().toLowerCase();
-    return q2 ? list.filter(i => String(i.target || "").toLowerCase().includes(q2) || String(i.note || "").toLowerCase().includes(q2)) : list;
+    const q2 = $("searchInput").value.trim();
+    return q2 ? list.filter(i => hitInv(i, q2)) : list;
   }
-  const q = $("searchInput").value.trim().toLowerCase();
-  if (!q) return sortList(list);
-  return sortList(list.filter(item =>
-    String(item.target || "").toLowerCase().includes(q) ||
-    String(item.note || "").toLowerCase().includes(q) ||
-    String(item.date || "").includes(q) ||
-    empLabel(item).toLowerCase().includes(q) ||
-    reqLabel(item).toLowerCase().includes(q)
-  ));
+  const q = $("searchInput").value.trim();
+  return sortList(q ? list.filter(i => hitInv(i, q)) : list);
 }
 
 /* تاريخ وساعة رفع الفاتورة (بتوقيت السعودية، 12 ساعة) */
@@ -2616,7 +2640,8 @@ function renderTable() {
   }).join("");
 }
 
-$("searchInput").oninput = renderTable;
+let searchT = 0;
+$("searchInput").oninput = () => { clearTimeout(searchT); searchT = setTimeout(renderTable, 150); };
 
 $("attachmentsBody").addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
@@ -2710,13 +2735,15 @@ function loadPdfJs() {
   return pdfjsPromise;
 }
 const isPdfFile = f => f && (f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""));
+// الموقع يحفظ أول 3 صفحات فقط، فنقول له بدل ما تضيع الباقي بدون ما يدري
+const pdfMore = r => { if (r.total > 3) alert(`⚠️ الملف فيه ${r.total} ${r.total <= 10 ? "صفحات" : "صفحة"}، والموقع يحفظ أول 3 صفحات فقط.\nإذا المبلغ أو الباركود في صفحة بعدها، ارفع ملف فيه الصفحات المهمة فقط.`); };
 const canvasToBlob = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error("blob")), type, q));
 // يحوّل أول 3 صفحات من PDF لصورة وحدة، ويقرأ الباركود من كل صفحة لحالها
 async function pdfToImage(file) {
   const lib = await loadPdfJs();
   const buf = await file.arrayBuffer();
   const pdf = await lib.getDocument({ data: new Uint8Array(buf) }).promise;
-  const n = Math.min(pdf.numPages, 3);
+  const n = Math.min(pdf.numPages, 3), total = pdf.numPages;
   const pages = []; let qr = null;
   for (let i = 1; i <= n; i++) {
     const page = await pdf.getPage(i);
@@ -2746,7 +2773,7 @@ async function pdfToImage(file) {
   out.width = out.height = 0;
   if (pageBlobs.length) blob.pages = pageBlobs;
   try { pdf.destroy(); } catch (_) {}
-  return { blob, qr, pages: n };
+  return { blob, qr, pages: n, total };
 }
 // ضغط مع ضمان إن الحجم يناسب حد قاعدة البيانات
 async function compressToFit(file) {
@@ -2818,7 +2845,7 @@ async function onFileChosen() {
         alert(e && e.name === "PasswordException" ? "ملف PDF محمي بكلمة مرور، ما أقدر أفتحه." : "تعذر فتح ملف PDF. تأكد من الإنترنت وحاول مرة ثانية.");
         return;
       }
-      src = r.blob;
+      src = r.blob; pdfMore(r);
       if (seq === readSeq) pendingQR = Promise.resolve(r.qr);
       else if (skippedHere()) { // تخطى والملف لسه ينفتح
         const p = Promise.resolve(r.qr); skipped.old = p; autofillFromQR(p, src).catch(e => console.warn(e));
@@ -2937,6 +2964,15 @@ function confirmIfDuplicate(date, amount, excludeId) {
   return confirm("⚠️ تنبيه: احتمال الفاتورة مكررة\nيوجد " + (dups.length > 1 ? dups.length + " فواتير" : "فاتورة") + " بنفس المبلغ (" + money(amount) + ") ونفس التاريخ (" + date + "):\n" + lines + more + "\n\nموافق = احفظها رغم ذلك\nإلغاء = أوقف الحفظ");
 }
 
+// فواتير ثانية بنفس المبلغ والتاريخ (غير المرفوضة)، تطلع للي يعتمد
+const dupsOf = it => attachments.filter(a => a.id !== it.id && a.status !== "rejected" && a.date === it.date && Math.round((Number(a.amount) || 0) * 100) === Math.round((Number(it.amount) || 0) * 100));
+const dupLine = a => `${itemTargets(a).join(" + ") || "-"} — رفعها ${empLabel(a)}${a.status ? " — " + (statusTxt(a).slice(2)) : ""}${a.note ? " — " + a.note : ""}`;
+/* تاريخ بعد اليوم أو قديم أكثر من 6 شهور: غالباً السنة غلط، فنسأل قبل الحفظ */
+function dateOk(date) {
+  const fut = date > localDate(); if (!fut && date >= dayShift(-183)) return true;
+  return confirm(`⚠️ تأكد من التاريخ: ${date}\n${fut ? "هذا التاريخ بعد اليوم." : "هذا التاريخ قديم، قبل أكثر من 6 شهور."}\n\nموافق = التاريخ صحيح، احفظ\nإلغاء = أرجع أعدله`);
+}
+
 /* ---------- الحفظ ---------- */
 $("saveAttachmentBtn").onclick = async function() {
   const targets = [...pickers.add];
@@ -2976,6 +3012,7 @@ $("saveAttachmentBtn").onclick = async function() {
   if (isAdmin && !hadNo && $("attInvNo").classList.contains("ai-check")) { // وصل وهو ينتظر وما شافه
     alert("رقم الفاتورة انقرأ بس مو مؤكد. طابقه مع الصورة ثم احفظ."); $("attInvNo").scrollIntoView({ block: "center" }); return;
   }
+  if (!dateOk(date)) return;
   if (!confirmIfDuplicate(date, amount, null)) return;
 
   if (window.GHGuard && !GHGuard.canWrite()) return;
@@ -3161,7 +3198,7 @@ async function onEditFileChosen() {
         alert(e && e.name === "PasswordException" ? "ملف PDF محمي بكلمة مرور، ما أقدر أفتحه." : "تعذر فتح ملف PDF. تأكد من الإنترنت وحاول مرة ثانية.");
         return;
       }
-      src = r.blob; qrP = Promise.resolve(r.qr);
+      src = r.blob; qrP = Promise.resolve(r.qr); pdfMore(r);
     } else qrP = readQRFromFile(file);
     editPendingQR = qrP; editInvJob = null;
     if (isAdmin) setEditInvNo(""); // رقم الصورة القديمة ما يمشي على الجديدة
@@ -3245,12 +3282,14 @@ $("saveEditBtn").onclick = async function() {
     alert("رقم الفاتورة انقرأ بس مو مؤكد. طابقه مع الصورة ثم احفظ."); $("editInvNo").scrollIntoView({ block: "center" }); return;
   }
   const invNo = isAdmin && sellerInfo ? $("editInvNo").value.trim() : null; // null = ما يتغير (موظف أو بدون ضريبة)
+  if (date !== it.date && !dateOk(date)) return;
   if (!confirmIfDuplicate(date, amount, editingId)) return;
   const chg = editChanges(it, { targets: sp.names, splits, date, amount, vat: vatChoice === "yes", note, reqPid, seller: sellerInfo, invNo, photo: !!editBlob, resend });
   if (chg.length && !confirm("تأكيد تعديل الفاتورة:\n\n" + chg.join("\n") + "\n\nمتأكد؟")) return;
   const upd = { targets, splits, target: targets.join(" + "), date, amount, vat: vatChoice === "yes", note };
   if (it.cusTo || Object.keys(cusToOf("edit", targets)).length) upd.cusTo = cusToOf("edit", targets);
-  const btn = this, label = btn.textContent;
+  if (window.GHGuard && !GHGuard.canWrite()) return;
+  const btn = this, label = btn.textContent, id0 = editingId;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   // صورة جديدة (مدراء، أو صاحب الفاتورة المرفوضة)
   let newKey = null;
@@ -3295,20 +3334,26 @@ $("saveEditBtn").onclick = async function() {
   } else if (reqPid && reqPid !== (it.reqPid || "")) {
     Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "", status: "pending", statusNote: "", statusBy: "", statusByPid: "", statusAt: Date.now() });
   }
-  // التعديل ينطبق على الجدول فوراً، وتأكيد السيرفر يجي بالخلفية بدون ما تعلق النافذة
+  // ننتظر تأكيد السيرفر، ولو ما انحفظ تبقى النافذة واللي كتبه فيها. النت البطيء: بعد 12 ثانية تكمل بالخلفية
   let p;
   try {
     lgChg = chg.filter(x => x.startsWith("•")).map(x => x.slice(2));
-    p = updateDoc(doc(firestore, "invoice_attachments", editingId), upd);
+    p = updateDoc(doc(firestore, "invoice_attachments", id0), upd);
   } catch (e) {
     alert("حدث خطأ أثناء الحفظ: " + e.message);
     btn.disabled = false; btn.textContent = label;
     return;
   }
-  closeEditModal();
+  const bad = e => alert("لم يُحفظ التعديل على السيرفر: " + (e.code === "permission-denied" ? "ما عندك صلاحية، أو تغيرت حالة الفاتورة" : isNetErr(e) ? NET_MSG : e.message));
+  const okDone = () => { if (upd.status === "pending") notifyNow(); if (resend) alert("✅ تم إرسال الفاتورة مرة ثانية للاعتماد"); };
+  let r;
+  try { r = await Promise.race([p.then(() => "ok"), new Promise(z => setTimeout(() => z("slow"), 12000))]); }
+  catch (e) { bad(e); btn.disabled = false; btn.textContent = label; return; }
+  if (editingId === id0) closeEditModal();
   btn.disabled = false; btn.textContent = label;
-  p.then(() => { if (upd.status === "pending") notifyNow(); if (resend) alert("✅ تم إرسال الفاتورة مرة ثانية للاعتماد"); })
-   .catch(e => alert("لم يُحفظ التعديل على السيرفر: " + e.message));
+  if (r === "ok") return okDone();
+  window.GHGuard && GHGuard.toast("⏳ النت ضعيف، التعديل يكمل حفظه بالخلفية", "bad", 6000);
+  p.then(okDone).catch(bad);
 };
 
 /* ---------- اعتماد / رفض (الشخص المطلوب منه) ---------- */
@@ -3327,6 +3372,7 @@ function openDecide(id, undo = false) {
     `<div>📅 التاريخ: <b>${escapeHTML(it.date || "-")}</b> · 💰 <b>${money(it.amount)}</b></div>` +
     apvVatHTML(it) +
     (it.note ? `<div>📝 ${escapeHTML(it.note)}</div>` : "") +
+    (L => !undo && L.length ? `<div style="background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;border-radius:10px;padding:8px 10px;font-weight:700">⚠️ احتمال مكررة: فيه ${L.length === 1 ? "فاتورة ثانية" : L.length + " فواتير ثانية"} بنفس المبلغ والتاريخ${L.slice(0, 3).map(a => `<div style="font-weight:600">• ${escapeHTML(dupLine(a))}</div>`).join("")}</div>` : "")(dupsOf(it)) +
     (it.lastRejectNote ? `<div style="color:#7f1d1d">↩️ رُفضت قبل كذا: ${escapeHTML(it.lastRejectNote)}</div>` : "") +
     (hasImage(it) ? `<img id="apvImg" src="${url}" alt="الفاتورة" data-id="${escapeHTML(it.id)}" data-title="${escapeHTML(itemTargets(it).join(" + "))}">` : "");
   $("apvNote").value = "";
@@ -3359,7 +3405,8 @@ async function decide(status) {
   if (!it || !(apvUndo ? canUndoApv(it) && status === "rejected" : waitingForMe(it))) { closeApv(); return; }
   const note = $("apvNote").value.trim();
   if (status === "rejected" && !note) { alert("اكتب سبب الرفض في الملاحظة"); $("apvNote").focus(); return; }
-  if (status === "approved" && !confirm(`متأكد تعتمد الفاتورة؟\n\nالمبلغ: ${money(it.amount)}\nالتصنيف: ${itemTargets(it).join(" + ") || "-"}\nرفعها: ${empLabel(it)}`)) return;
+  const dup = status === "approved" ? dupsOf(it) : [];
+  if (status === "approved" && !confirm(`${dup.length ? `⚠️ احتمال مكررة، فيه ${dup.length === 1 ? "فاتورة ثانية" : dup.length + " فواتير ثانية"} بنفس المبلغ والتاريخ:\n${dup.slice(0, 3).map(a => "• " + dupLine(a)).join("\n")}\n\n` : ""}متأكد تعتمد الفاتورة؟\n\nالمبلغ: ${money(it.amount)}\nالتصنيف: ${itemTargets(it).join(" + ") || "-"}\nرفعها: ${empLabel(it)}`)) return;
   const btns = [$("approveBtn"), $("rejectBtn")];
   btns.forEach(b => b.disabled = true);
   try {
@@ -3440,10 +3487,36 @@ $("closeViewModalBtn").onclick = closeViewModal;
 $("closeViewModalBtn2").onclick = closeViewModal;
 
 const allModals = [$("logModal"), addModal, $("fileReadyModal"), $("viewImageModal"), $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("delModal"), $("meModal"), $("apvModal"), $("cusModal"), $("cusApvModal"), $("cusPdfModal"), $("cusMoveModal")];
-allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") allModals.forEach(m => m.classList.remove("open"));
+/* قفل النوافذ: لمسة برا النافذة أو X أو إلغاء أو Esc أو زر الرجوع. لو كتب شي نسأله قبل ما يضيع */
+const isOpen = m => m.classList.contains("open");
+const topModal = () => allModals.filter(isOpen).sort((a, b) => a.compareDocumentPosition(b) & 4 ? 1 : -1)[0];
+const DIRTY = new Set([addModal, $("empModal"), $("editModal"), $("empEditModal"), $("projModal"), $("meModal"), $("apvModal"), $("cusModal"), $("cusApvModal"), $("cusMoveModal")]);
+const leaveOk = m => !DIRTY.has(m) || !m.dataset.dirty || confirm("اللي كتبته ما انحفظ، وبيضيع لو قفلت.\n\nموافق = اقفل\nإلغاء = أكمل");
+const shut = m => { if (!leaveOk(m)) return false; m.classList.remove("open"); return true; };
+DIRTY.forEach(m => {
+  ["input", "change"].forEach(t => m.addEventListener(t, e => { if (e.isTrusted && !e.target.matches(".picker-search")) m.dataset.dirty = "1"; }));
+  m.addEventListener("click", e => { if (e.target.closest("#closeAddModalBtn,#cancelAddBtn,#closeEditModalBtn,#cancelEditBtn,#closeEmpModalBtn,#closeEmpEditBtn,#cancelEmpEditBtn,#closeProjModalBtn,#closeMeBtn,#cancelMeBtn,#closeApvBtn,#cusClose,#cusCancel,#cusApvClose,#cusMoveClose") && !leaveOk(m)) { e.stopPropagation(); e.preventDefault(); } }, true);
 });
+allModals.forEach(m => m.addEventListener("click", e => { if (e.target === m) shut(m); }));
+const reading = () => $("readWait").classList.contains("open");
+document.addEventListener("keydown", e => { if (e.key !== "Escape" || e.isComposing || reading()) return; const m = topModal(); if (m) shut(m); });
+/* زر رجوع الجوال: كل نافذة أو صفحة عهدة لها خطوة، فالرجوع يقفل آخر شي انفتح بدل ما يطلع من الموقع */
+let hDepth = history.state?.n || 0, hMove = 0, hT = 0;
+const cusLevel = () => document.body.classList.contains("cus-open") ? (isAdmin && cusSel ? 2 : 1) : 0;
+function hSync() {
+  clearTimeout(hT); hT = setTimeout(() => {
+    if (hMove) return; const want = cusLevel() + allModals.filter(isOpen).length;
+    try { while (hDepth < want) history.pushState({ n: ++hDepth }, ""); if (hDepth > want) { const k = want - hDepth; hDepth = want; hMove = setTimeout(() => { hMove = 0; hSync(); }, 600); history.go(k); } } catch (e) { console.error(e); }
+  }, 0);
+}
+addEventListener("popstate", e => {
+  hDepth = e.state?.n || 0;
+  if (hMove) { clearTimeout(hMove); hMove = 0; return hSync(); }
+  if (!reading()) { const m = topModal(); if (m) shut(m); else if (cusLevel()) cusBack(); }
+  hSync();
+});
+new MutationObserver(hSync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+{ const o = new MutationObserver(L => { L.forEach(x => { if (!isOpen(x.target)) delete x.target.dataset.dirty; }); hSync(); }); allModals.forEach(m => o.observe(m, { attributes: true, attributeFilter: ["class"] })); }
 
 /* ---------- الحذف ---------- */
 let pendingDelId = null;
@@ -4518,7 +4591,7 @@ function cusTrCard(r) {
     <div class="ac">${cusWaitingMe(r) ? `<button class="btn green sm" data-cus="decide" data-id="${r.id}">📝 اعتماد / رفض</button>` : ""}
     ${isAdmin && !r.from && r.status === "pending" && !cusWaitingMe(r) ? `<button class="btn green sm" data-cus="drop" data-id="${r.id}">✅ تنزيلها بدون اعتماد</button>` : ""}
     ${r.hasImg ? `<button class="btn secondary sm" data-cus="img" data-id="${r.id}">🖼️ الإيصال</button>` : ""}
-    ${mineBy && r.status === "rejected" ? `<button class="btn blue sm" data-cus="resend" data-id="${r.id}">✏️ تعديل وحفظ</button>` : ""}
+    ${mineBy && r.status === "rejected" && (isAdmin || r.from) ? `<button class="btn blue sm" data-cus="resend" data-id="${r.id}">${r.from ? "✏️ تعديل وإعادة إرسال" : "✏️ تعديل وحفظ"}</button>` : ""}
     ${mineBy || isAdmin ? `<button class="btn red sm" data-cus="del" data-id="${r.id}">حذف</button>` : ""}</div></div><div class="am">${money(r.m)}</div></div>`;
 }
 function cusRowHTML(x) {
@@ -4571,6 +4644,7 @@ function cusRender() {
   const op = v.dataset.pid === pid ? [...v.querySelectorAll("details")].map(d => d.open) : []; v.dataset.pid = pid;
   v.innerHTML = h; v.querySelectorAll("details").forEach((d, i) => { if (op[i]) d.open = true; });
 }
+function cusBack() { if (isAdmin && cusSel) { cusSel = ""; cusFrom = cusTo = ""; cusTab = "all"; cusRender(); } else document.body.classList.remove("cus-open"); window.scrollTo(0, 0); hSync(); }
 $("cusView").addEventListener("change", e => {
   if (e.target.id === "cusF") cusFrom = e.target.value; else if (e.target.id === "cusT") cusTo = e.target.value; else return;
   e.target.blur(); cusRender();
@@ -4578,8 +4652,8 @@ $("cusView").addEventListener("change", e => {
 $("cusView").addEventListener("click", async e => {
   const b = e.target.closest("[data-cus]"); if (!b) return;
   const a = b.dataset.cus, id = b.dataset.id, r = id && cusRecs.find(x => x.id === id);
-  if (a === "back") { if (isAdmin && cusSel) { cusSel = ""; cusFrom = cusTo = ""; cusTab = "all"; cusRender(); } else document.body.classList.remove("cus-open"); window.scrollTo(0, 0); }
-  else if (a === "open") { cusSel = b.dataset.pid; cusTab = "all"; cusFrom = cusTo = ""; cusRender(); window.scrollTo(0, 0); }
+  if (a === "back") cusBack();
+  else if (a === "open") { cusSel = b.dataset.pid; cusTab = "all"; cusFrom = cusTo = ""; cusRender(); window.scrollTo(0, 0); hSync(); }
   else if (a === "tab") { cusTab = b.dataset.k; cusRender(); }
   else if (a === "clr") { cusFrom = cusTo = ""; cusRender(); }
   else if (a === "new" && isAdmin) { cusForm(); if (cusSel) $("cusTo").value = cusSel; }
@@ -4622,15 +4696,15 @@ const cusSortP = L => L.sort((a, b) => (b === "admin") - (a === "admin") || pNam
 const cusTargets = () => cusSortP(Object.keys(peopleMap).filter(p => (peopleMap[p].active !== false || peopleMap[p].cus) && !cusHid(p)));
 function cusForm(r, mode) {
   cusEditId = r ? r.id : null; cusEditMode = mode || ""; cusBlob = null;
-  const ed = mode === "edit";
-  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : r ? "✏️ تعديل العهدة وحفظها" : "💼 استلام عهدة من الشركة";
+  const ed = mode === "edit", back = mode === "resend" && !!r.from; // من شخص لشخص: ترجع لنفس اللي يعتمدها
+  $("cusTitle").textContent = ed ? "✏️ تعديل السطر" : back ? `✏️ عهدة من ${pName(r.from)}` : r ? "✏️ تعديل العهدة وحفظها" : "💼 استلام عهدة من الشركة";
   ["cusToBox", "cusImgBox"].forEach(k => $(k).style.display = ed ? "none" : "");
-  $("cusTo").innerHTML = cusOpts(cusTargets(), r?.to || "");
+  $("cusTo").innerHTML = cusOpts(cusTargets().filter(p => !back || p !== r.from), r?.to || "");
   $("cusDate").value = r ? r.d || "" : localDate(); $("cusAmount").value = r ? r.m : ""; $("cusNote").value = r ? r.t || "" : "";
   $("cusRej").style.display = mode === "resend" ? "" : "none"; $("cusRej").textContent = r?.statusNote ? "سبب الرفض: " + r.statusNote : "";
   $("cusPrev").style.display = "none"; $("cusPrev").removeAttribute("src");
   if (mode === "resend" && r.hasImg) cusImg(r).then(d => { if (d && cusEditId === r.id && !cusBlob) { $("cusPrev").src = d; $("cusPrev").style.display = "block"; } }).catch(() => {});
-  $("cusSave").textContent = ed ? "حفظ التعديل" : "حفظ";
+  $("cusSave").textContent = ed ? "حفظ التعديل" : back ? "إرسال للاعتماد" : "حفظ";
   $("cusModal").classList.add("open");
 }
 const cusFormClose = () => { $("cusModal").classList.remove("open"); cusEditId = null; cusBlob = null; };
@@ -4643,9 +4717,11 @@ $("cusFile").onchange = async function () {
 };
 const cusErr = e => alert(e.code === "permission-denied" ? "تعذر الحفظ: ما عندك صلاحية." : "تعذر الحفظ: " + (e.message || e));
 $("cusSave").onclick = async function () {
-  if (!isAdmin) return;
+  const own = cusEditMode === "resend" && cusRecs.find(x => x.id === cusEditId && x.from && x.by === myPid() && x.status === "rejected");
+  if (!isAdmin && !own) return alert("ما تقدر تعدل هذي العهدة، يمكن تغيرت حالتها");
   const d = toGregorian($("cusDate").value), m = r2($("cusAmount").value), t = $("cusNote").value.trim();
   if (!d) return alert("اختر التاريخ"); if (!(m > 0)) return alert("اكتب المبلغ");
+  if (d !== (cusEditId && cusRecs.find(x => x.id === cusEditId)?.d) && !dateOk(d)) return;
   if (window.GHGuard && !GHGuard.canWrite()) return;
   const btn = this, lbl = btn.textContent, old = cusEditId && cusRecs.find(x => x.id === cusEditId);
   if (cusEditId && !old) { alert("هذا السطر انحذف"); return cusFormClose(); }
@@ -4655,19 +4731,19 @@ $("cusSave").onclick = async function () {
     try { await updateDoc(doc(firestore, CUS, old.id), { d, m, t, ed: true }); cusFormClose(); } catch (e) { cusErr(e); } finally { btn.disabled = false; }
     return;
   }
-  const from = "", to = $("cusTo").value;
+  const from = old?.from || "", to = $("cusTo").value, apv = from ? old.apv || to : "";
   if (!to) return alert("اختر العهدة لمين");
   if (!old && cusRecs.some(r => r.kind === "tr" && r.status !== "rejected" && r.from === from && r.to === to && r.d === d && cents(r.m) === cents(m)) &&
     !confirm("⚠️ فيه عهدة مسجلة لنفس الشخص بنفس المبلغ والتاريخ.\nتسجلها مرة ثانية؟")) return;
-  if (!confirm(`متأكد تحفظ العهدة؟\n\nالمبلغ: ${money(m)}\nمن: الشركة\nإلى: ${pName(to)}\nالتاريخ: ${d}\n\nتنزل في حسابه على طول بدون اعتماد.`)) return;
+  if (!confirm(`متأكد تحفظ العهدة؟\n\nالمبلغ: ${money(m)}\nمن: ${from ? pName(from) : "الشركة"}\nإلى: ${pName(to)}\nالتاريخ: ${d}\n\n${from ? `ترجع لـ ${pName(apv)} للاعتماد، وما تنحسب إلا بعد اعتماده.` : "تنزل في حسابه على طول بدون اعتماد."}`)) return;
   btn.disabled = true; btn.textContent = "جاري الحفظ...";
   try {
-    const rec = { kind: "tr", from, to, apv: "", by: myPid(), pids: [...new Set([myPid(), from, to].filter(Boolean))], d, m, t, status: "approved", statusNote: "", statusAt: Date.now(),
+    const rec = { kind: "tr", from, to, apv, by: myPid(), pids: [...new Set([myPid(), from, to, apv].filter(Boolean))], d, m, t, status: from ? "pending" : "approved", statusNote: "", statusAt: Date.now(),
       hasImg: !!cusBlob || !!old?.hasImg, createdAt: old ? old.createdAt : Date.now() };
     const ref = old ? doc(firestore, CUS, old.id) : doc(collection(firestore, CUS)), b = writeBatch(firestore);
     if (cusBlob) { b.set(doc(firestore, CUS_IMG, ref.id), { data: await blobToDataURL(cusBlob) }); imgCache.delete("cus:" + ref.id); }
     b.set(ref, rec); await b.commit();
-    cusFormClose(); window.GHGuard && GHGuard.toast(`✅ نزلت العهدة في حساب ${pName(to)}`, "ok");
+    cusFormClose(); window.GHGuard && GHGuard.toast(from ? `✅ انرسلت إلى ${pName(apv)} للاعتماد` : `✅ نزلت العهدة في حساب ${pName(to)}`, "ok"); if (from) notifyNow();
   } catch (e) { console.error(e); cusErr(e); } finally { btn.disabled = false; btn.textContent = lbl; }
 };
 // عهدة من الشركة كانت بانتظار الاعتماد: المدير ينزّلها على طول
