@@ -100,6 +100,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .vat-info b{font-weight:800}.vat-info b.v{color:#15803d}
 .vat-tag{color:#15803d;font-weight:700;font-size:12px}
 .noinv-tag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#fff7ed;border:1px solid #f59e0b;color:#9a3412;font-weight:700;font-size:12px;white-space:nowrap}
+.noinv-tag.maybe{background:#fef9c3;border-color:#eab308;color:#713f12;white-space:normal;overflow-wrap:anywhere}.noinv-tag.maybe b{display:block;font-size:13px}
 .autofill{background:#e8f6ee !important;border-color:#15803d !important}
 .seller-box{margin-top:-4px}.seller-box .row2{margin-bottom:0}
 .vat-radio.autofill{border-radius:10px;padding:2px}
@@ -2613,7 +2614,8 @@ function renderTable() {
     const amountHTML = (filterProj.size && Math.round(shownAmount * 100) !== Math.round((Number(item.amount) || 0) * 100))
       ? `<span>${money(shownAmount)}<br><small style="color:var(--muted);font-weight:600">من ${money(item.amount)}</small></span>`
       : `<span>${money(item.amount)}</span>`;
-    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}${isAdmin && !invNoOf(item) ? `<br><span class="noinv-tag">⚠️ بدون رقم فاتورة</span>` : ""}</small>`
+    const maybeNo = isAdmin && item.vat === true ? invMaybeOf(item) : "";
+    const vatLine = item.vat === true ? `<br><small class="vat-tag">🧾 شامل الضريبة · ضريبة ${money(itemVat(item))}${isAdmin && !invNoOf(item) ? (maybeNo ? `<br><span class="noinv-tag maybe">🟡 رقم يحتاج تأكيد<b dir="ltr">${escapeHTML(maybeNo)}</b></span>` : `<br><span class="noinv-tag">⚠️ بدون رقم فاتورة</span>`) : ""}</small>`
       : waitingForMe(item) ? `<br><small style="font-weight:700;color:${item.vat === false ? "#374151" : "#a16207"}">🧾 ضريبة: ${item.vat === false ? "لا" : "غير محددة"}</small>` : "";
     const empName = (isAdmin && item.empCode && item.empCode !== "admin")
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
@@ -2638,6 +2640,7 @@ function renderTable() {
         : `<span style="color:#a8a08a">بدون صورة</span>`}</td>
       <td class="actions">
         <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap">
+          ${maybeNo ? `<button class="btn green sm" data-act="okno" data-id="${escapeHTML(item.id)}">✔️ تأكيد الرقم</button>` : ""}
           ${canDecide ? `<button class="btn green sm" data-act="decide" data-id="${escapeHTML(item.id)}">📝 اعتماد / رفض</button>` : ""}
           ${canUndoApv(item) ? `<button class="btn secondary sm" data-act="undo" data-id="${escapeHTML(item.id)}">↩️ تراجع ورفض</button>` : ""}
           ${canResend ? `<button class="btn blue sm" data-act="resend" data-id="${escapeHTML(item.id)}">✏️ تعديل وإعادة إرسال</button>` : ""}
@@ -2651,6 +2654,16 @@ function renderTable() {
   }).join("");
 }
 
+// المدير يأكد الرقم الأصفر بعد ما يطابقه مع الصورة (لو غلط يصححه من «تعديل»)
+async function confirmInvNo(id, btn) {
+  const it = attachments.find(a => a.id === id), no = it && invMaybeOf(it);
+  if (!no || (window.GHGuard && !GHGuard.canWrite())) return;
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(firestore, "invoice_attachments", id), { "ocr.invNo": no, "ocr.invKey": ocrKey(it), "ocr.invMaybe": deleteField(), "ocr.invMaybeKey": deleteField() });
+    window.GHGuard && GHGuard.toast("✅ تأكد رقم الفاتورة " + no, "ok");
+  } catch (e) { console.error(e); btn.disabled = false; alert("ما انحفظ الرقم: " + e.message); }
+}
 let searchT = 0;
 $("searchInput").oninput = () => { clearTimeout(searchT); searchT = setTimeout(renderTable, 150); };
 
@@ -2663,6 +2676,7 @@ $("attachmentsBody").addEventListener("click", e => {
   if (act === "edit" && isAdmin) openEdit(el.dataset.id);
   if (act === "resend") openEdit(el.dataset.id, "resend");
   if (act === "decide") openDecide(el.dataset.id);
+  if (act === "okno" && isAdmin) confirmInvNo(el.dataset.id, el);
   if (act === "undo" && isAdmin) openDecide(el.dataset.id, true);
   if (act === "del" && isAdmin) deleteAttachment(el.dataset.id);
 });
@@ -2805,7 +2819,7 @@ function keepReadingNo(old, seq) {
   let ok; job.wait = new Promise(res => ok = res);
   skipped = { old, seq, finish(no, sure) {
     if (job.done) return;
-    job.no = no && sure ? no : ""; job.done = true;
+    job.no = no && sure ? no : ""; job.maybe = no && !sure ? no : ""; job.done = true;
     if (no && isAdmin && p === pendingQR && !$("attInvNo").value.trim()) {
       $("attInvNo").value = no; $("attInvNo").classList.add(sure ? "autofill" : "ai-check");
     }
@@ -3018,6 +3032,7 @@ $("saveAttachmentBtn").onclick = async function() {
   const splits = sp.names.map(n => sp.res[n]);
   // رقم الفاتورة يُقرأ بالخلفية: ننتظره شوي لو ما خلص
   const hadNo = $("attInvNo").value.trim();
+  const noJob = invJob && invJob.p === pendingQR ? invJob : null;
   const readNo = vatChoice === "yes" && invJob && invJob.p === pendingQR ? await waitInvNo(invJob, this, addModal) : "";
   if (readNo === null) return; // انقفلت النافذة وهو ينتظر
   if (isAdmin && !hadNo && $("attInvNo").classList.contains("ai-check")) { // وصل وهو ينتظر وما شافه
@@ -3060,6 +3075,7 @@ $("saveAttachmentBtn").onclick = async function() {
     // رقم الفاتورة: المدير من الخانة، والموظف من القراءة مباشرة بدون ما يشوفه (نفس مكان الحفظ اللي يستخدمه «رفع الأرقام»)
     const invNo = vatChoice !== "yes" ? "" : isAdmin ? (aiAllowed() ? $("attInvNo").value.trim() : "") : readNo;
     if (invNo && rec.ocr) { rec.ocr.invNo = invNo; rec.ocr.invKey = rec.ocr.key; }
+    else if (!isAdmin && vatChoice === "yes" && rec.ocr && noJob && noJob.maybe) { rec.ocr.invMaybe = noJob.maybe; rec.ocr.invMaybeKey = rec.ocr.key; }
     // الطريقة السريعة: الصورة الكاملة في invoice_images ومعها مصغرة خفيفة في الفاتورة
     let savedFast = false;
     if (!migrateBlocked) {
@@ -3137,7 +3153,9 @@ function openEdit(id, mode) {
   setSeller("edit", eo && eo.vatNo, eo && eo.seller);
   renderSplit("edit");
   $("editNote").value = item.note || "";
-  setEditInvNo(isAdmin ? invNoOf(item) : "");
+  const mb = isAdmin ? invMaybeOf(item) : "";
+  setEditInvNo(isAdmin ? invNoOf(item) || mb : "", mb ? "ai-check" : "");
+  if (mb) editNoMsg("⚠️ الرقم مو مؤكد، طابقه مع الصورة ثم احفظ.");
   $("editModal").classList.add("open");
   editInvNoCheck();
 }
@@ -3176,7 +3194,7 @@ function editInvNoCheck() {
       } catch (e) { console.warn("edit invoice no", e); r = { no: "", sure: false }; }
       if (!blob && r.no) editNoCache.set(ck, r);
     }
-    job.no = r.sure ? r.no : ""; job.done = true;
+    job.no = r.sure ? r.no : ""; job.maybe = r.sure ? "" : r.no; job.done = true;
     onEditNoRead(job, r.no, r.sure);
   })();
 }
@@ -3287,6 +3305,7 @@ $("saveEditBtn").onclick = async function() {
     if (sellerInfo.err) { alert(sellerInfo.err); $("editSellerBox").scrollIntoView({ block: "center" }); return; }
   }
   const hadNo = $("editInvNo").value.trim();
+  const noJob = editInvJob && editInvJob.p === editPendingQR ? editInvJob : null;
   const readNo = sellerInfo && !(isAdmin && hadNo) && (editBlob || isAdmin) && editInvJob && editInvJob.p === editPendingQR ? await waitInvNo(editInvJob, this, $("editModal")) : "";
   if (readNo === null) return;
   if (isAdmin && sellerInfo && !hadNo && $("editInvNo").classList.contains("ai-check")) { // وصل وهو ينتظر وما شافه
@@ -3337,7 +3356,9 @@ $("saveEditBtn").onclick = async function() {
   if (invNo !== null && upd.ocr) { // المدير: اللي بالخانة هو المعتمد
     if (invNo) { upd.ocr.invNo = invNo; upd.ocr.invKey = newKey || ocrKey(it); }
     else { delete upd.ocr.invNo; delete upd.ocr.invKey; delete upd.ocr.invoiceNo; }
-  } else if (newKey && readNo && upd.ocr) { upd.ocr.invNo = readNo; upd.ocr.invKey = newKey; } // رقم الصورة الجديدة
+    delete upd.ocr.invMaybe; delete upd.ocr.invMaybeKey;
+  } else if (newKey && sellerInfo && !readNo && noJob && noJob.maybe && upd.ocr) { upd.ocr.invMaybe = noJob.maybe; upd.ocr.invMaybeKey = newKey; }
+  else if (newKey && readNo && upd.ocr) { upd.ocr.invNo = readNo; upd.ocr.invKey = newKey; } // رقم الصورة الجديدة
   // الحالة: إعادة الإرسال أو تغيير الشخص المطلوب منه = ترجع بانتظار الاعتماد
   if (resend) {
     if (reqPid && reqPid !== (it.reqPid || "")) Object.assign(upd, { reqPid, reqName: peopleMap[reqPid]?.name || "" });
@@ -3638,6 +3659,8 @@ const ocrKey = item => String(item.imgLen || (item.imageUrl || "").length);
 const ocrOf = a => (a.ocr && (a.ocr.src === "qr" || a.ocr.src === "manual") && a.ocr.key === ocrKey(a) && a.ocr.vatNo !== OWN_VAT) ? a.ocr : null;
 // رقم الفاتورة (يرفعه المدير من إكسل الضريبة): مربوط بالصورة، ولو تغيّرت الصورة ما يظهر الرقم القديم
 const keepInvNo = a => (a.ocr && a.ocr.invNo) ? { invNo: a.ocr.invNo, invKey: a.ocr.invKey || "" } : {};
+// رقم انقرأ بس مو مؤكد: يطلع للمدير أصفر لين يأكده، وما يدخل إكسل الضريبة قبلها
+const invMaybeOf = a => (!invNoOf(a) && a.ocr && a.ocr.invMaybe && a.ocr.invMaybeKey === ocrKey(a)) ? a.ocr.invMaybe : "";
 const invNoOf = a => (a.ocr && a.ocr.invNo && a.ocr.invKey === ocrKey(a)) ? a.ocr.invNo : ((ocrOf(a) || {}).invoiceNo || "");
 // التاريخ الهجري (سنة 1440 إلى 1470) ينقلب ميلادي بتقويم أم القرى. الميلادي يرجع زي ما هو، والهجري اللي ما له يوم صحيح يرجع فاضي
 function toGregorian(v) {
@@ -3947,7 +3970,7 @@ async function readInvNo(src, qr) {
 // job.no = الرقم المؤكد فقط
 function startInvJob(p, src, qr, onRead) {
   const job = { p, done: false, no: "" };
-  job.wait = readInvNo(src, qr).then(r => { job.no = r.sure ? r.no : ""; job.done = true; if (r.no && onRead) onRead(r.no, r.sure); return r; });
+  job.wait = readInvNo(src, qr).then(r => { job.no = r.sure ? r.no : ""; job.maybe = r.sure ? "" : r.no; job.done = true; if (r.no && onRead) onRead(r.no, r.sure); return r; });
   return job;
 }
 // وقت الحفظ: ينتظر القراءة 12 ثانية بالكثير. يرجّع null لو انقفلت النافذة
@@ -4016,7 +4039,7 @@ async function autofillFromAI(p, src) {
   put("attSellerName", r.seller);
   put("attNote", r.note);
   if (isAdmin) put("attInvNo", r.invNo); // الخانة تظهر للمدراء فقط
-  else invJob = { p, done: true, no: r.invNo && r.invNo.ok ? r.invNo.v : "" }; // الموظف: ينحفظ بدون ما يشوفه، ولو مو واضح ما ينحفظ
+  else invJob = { p, done: true, no: r.invNo && r.invNo.ok ? r.invNo.v : "", maybe: r.invNo && !r.invNo.ok ? r.invNo.v : "" }; // الموظف: ينحفظ بدون ما يشوفه، ولو مو واضح ينحفظ كرقم يحتاج تأكيد المدير
   if (!filled) { setQrStatus("no", "⚠️ ما لقيت بيانات واضحة في الصورة. عبّ البيانات يدوي أو صوّر مرة ثانية."); return; }
   const mine = r.date && $("attDate").value === r.date.v, noYear = mine && r.noYear, oldDate = mine && r.oldDate, noDate = !r.weakHand && !$("attDate").value;
   setQrStatus(review || r.clash || r.weakHand || noDate ? "no" : "ok", "🤖 قرأ الذكاء الاصطناعي الصورة<br><small>" + (review ? "الخانات الصفراء تحتاج تأكد. " : "") + (oldDate ? "التاريخ قديم، تأكد من السنة. " : noYear ? "السنة مو واضحة في الورقة، تأكد من التاريخ. " : "") + (noDate ? (r.tooOld ? "التاريخ طلع قبل سنة 2026، اكتبه بيدك. " : "التاريخ ناقص أو مو واضح، اكتبه بيدك. ") : "") + (r.clash ? "المبلغ بالأرقام يخالف الكتابة، اكتبه بيدك. " : "") + (r.weakHand ? "خط اليد مو واضح، اكتب المبلغ والتاريخ والملاحظة بيدك. " : "") + "طابق كل الأرقام مع الفاتورة، واختر التصنيف، ثم احفظ</small>");
