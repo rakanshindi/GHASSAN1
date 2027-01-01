@@ -370,6 +370,14 @@ body.cus-open #alertBars .pending-bar{display:none !important}
 tr.inv.rej,tr.inv.rej:hover{background:#fff1f1}
 tr.inv.rej td:first-child{box-shadow:inset -5px 0 0 #c81e1e}
 @media(max-width:640px){tr.inv.rej{border:2px solid #c81e1e;border-right-width:6px}tr.inv.rej td:first-child{box-shadow:none}}
+/* شريط سبب الرفض فوق الفاتورة أو العهدة المرفوضة */
+.rej-band{background:#b91c1c;color:#fff;padding:10px 14px;text-align:right;line-height:1.5}
+.rej-band small{display:block;font-size:13px;font-weight:600;color:#fff}
+.rej-band b{display:block;font-size:18px;font-weight:800;white-space:pre-line;overflow-wrap:anywhere}
+tr.rej-row td{padding:0;border:0}
+.cus-r.rej{background:#fff1f1;border:2px solid #b91c1c;border-top:0;border-radius:0 0 12px 12px;padding:10px;margin-bottom:10px}
+.rej-band.cus{border-radius:12px 12px 0 0;margin-top:10px}
+@media(max-width:640px){.rej-band{border-radius:12px 12px 0 0}tr.inv.rej{border-color:#b91c1c;border-top:0;border-radius:0 0 12px 12px}}
 /* ---------- الجوال: نفس الشكل على الآيفون والأندرويد ---------- */
 @media(max-width:640px){
   html{touch-action:manipulation}
@@ -2568,6 +2576,8 @@ function upTime(ms) {
     return `${p.day}-${p.month}-${p.year} · ${p.hour}:${p.minute} ${String(p.dayPeriod).toLowerCase() === "am" ? "ص" : "م"}`;
   } catch (e) { return ""; }
 }
+// شريط سبب الرفض: مين رفض ومتى، والسبب بخط كبير
+const rejBand = (by, at, note, cls) => `<div class="rej-band${cls || ""}"><small>✖ ${by ? "رفضها " + escapeHTML(by) : "مرفوضة"}${at ? " · " + upTime(at) : ""}</small><b>${escapeHTML(note || "ما انكتب سبب للرفض")}</b></div>`;
 function renderTable() {
   renderRejBar();
   renderPendingBar();
@@ -2609,14 +2619,15 @@ function renderTable() {
       ? `<br><small style="color:var(--muted)">👤 ${escapeHTML(empLabel(item))}</small>`
       : (!isAdmin && !isMine(item)) ? `<br><small style="color:var(--muted)">👤 رفعها: ${escapeHTML(empLabel(item))}</small>` : "";
     const rq = reqLabel(item);
-    const stNote = item.statusNote ? `<span class="st-note${item.status === "approved" ? " ok" : ""}">💬 ${escapeHTML(item.statusNote)}${item.statusBy ? " — " + escapeHTML(byName(item.statusBy)) : ""}</span>` : "";
+    const isRej = item.status === "rejected";
+    const stNote = item.statusNote && !isRej ? `<span class="st-note${item.status === "approved" ? " ok" : ""}">💬 ${escapeHTML(item.statusNote)}${item.statusBy ? " — " + escapeHTML(byName(item.statusBy)) : ""}</span>` : "";
     const lastRej = item.status === "pending" && item.lastRejectNote ? `<span class="st-note">↩️ أعيد إرسالها بعد الرفض: ${escapeHTML(item.lastRejectNote)}</span>` : "";
     const apvHTML = (rq ? `<span class="req-line">🙋 طلبها: ${escapeHTML(rq)}</span>` : "") +
-      (item.status ? `<span class="st ${escapeHTML(item.status)}">${statusTxt(item)}</span>` : "") + stNote + lastRej;
+      (item.status && !isRej ? `<span class="st ${escapeHTML(item.status)}">${statusTxt(item)}</span>` : "") + stNote + lastRej;
     const canDecide = waitingForMe(item);
     const canResend = item.status === "rejected" && isMine(item);
-    return `
-    <tr class="inv${item.status === "rejected" ? " rej" : ""}">
+    return `${isRej ? `<tr class="rej-row"><td colspan="6">${rejBand(byName(item.statusBy) || rq, item.statusAt, item.statusNote)}</td></tr>` : ""}
+    <tr class="inv${isRej ? " rej" : ""}">
       <td data-label="التاريخ">${escapeHTML(item.date)}</td>
       <td class="proj" data-label="التصنيف"><span class="val">${tags}${empName}</span></td>
       <td class="amount-cell" data-label="المبلغ">${amountHTML}${vatLine}</td>
@@ -4584,10 +4595,10 @@ function cusOpen() { if (!cusVisible()) return; cusSel = isAdmin ? "" : myPid();
 $("cusBtn").onclick = cusOpen; $("cusBar").onclick = cusOpen; $("cusLinkBar").onclick = cusOpen;
 const cusTrLine = r => `${r.from ? escapeHTML(pName(r.from)) : "الشركة"} ← ${escapeHTML(pName(r.to))}`;
 function cusTrCard(r) {
-  const mineBy = r.by === myPid();
-  return `<div class="cus-r"><div class="tx"><b>من ${r.from ? escapeHTML(pName(r.from)) : "الشركة"} إلى ${escapeHTML(pName(r.to))}</b>
+  const mineBy = r.by === myPid(), isRej = r.status === "rejected";
+  return `${isRej ? rejBand(r.apv ? pName(r.apv) : "", r.statusAt, r.statusNote, " cus") : ""}<div class="cus-r${isRej ? " rej" : ""}"><div class="tx"><b>من ${r.from ? escapeHTML(pName(r.from)) : "الشركة"} إلى ${escapeHTML(pName(r.to))}</b>
     <small>📅 ${escapeHTML(r.d)} · يعتمدها: ${escapeHTML(pName(r.apv))}</small>${r.t ? `<div>${escapeHTML(r.t)}</div>` : ""}
-    <span class="st ${escapeHTML(r.status)}">${STATUS_TXT[r.status] || ""}</span>${r.statusNote ? `<span class="st-note">💬 ${escapeHTML(r.statusNote)}</span>` : ""}
+    ${isRej ? "" : `<span class="st ${escapeHTML(r.status)}">${STATUS_TXT[r.status] || ""}</span>${r.statusNote ? `<span class="st-note">💬 ${escapeHTML(r.statusNote)}</span>` : ""}`}
     <div class="ac">${cusWaitingMe(r) ? `<button class="btn green sm" data-cus="decide" data-id="${r.id}">📝 اعتماد / رفض</button>` : ""}
     ${isAdmin && !r.from && r.status === "pending" && !cusWaitingMe(r) ? `<button class="btn green sm" data-cus="drop" data-id="${r.id}">✅ تنزيلها بدون اعتماد</button>` : ""}
     ${r.hasImg ? `<button class="btn secondary sm" data-cus="img" data-id="${r.id}">🖼️ الإيصال</button>` : ""}
